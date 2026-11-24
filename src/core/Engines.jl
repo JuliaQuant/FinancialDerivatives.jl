@@ -7,6 +7,7 @@ export AnalyticEngine, BinomialEngine, MonteCarloEngine, FiniteDifferenceEngine
 export BinomialScheme
 export CoxRossRubinstein, JarrowRudd, LeisenReimer, RendlemanBartterTree, Tian
 export price, simulate
+export PricingResult, greeks
 
 """
 Abstract supertype for the numerical pricing methods: analytic, binomial tree, Monte Carlo, and finite difference.
@@ -155,6 +156,75 @@ The [`MonteCarloEngine`](@ref) also has a method for the path-dependent
 If a combination has no method, `price` throws a `MethodError`.
 """
 function price end
+
+"""
+Price and Greeks of an option. 
+"""
+struct PricingResult{T<:Real}
+    "Fair value of the option"
+    price::T
+    "Derivative of the price with respect to the spot price"
+    delta::T
+    "Second derivative of the price with respect to the spot price"
+    gamma::T
+    "Derivative of the price with respect to the volatility"
+    vega::T
+    "Derivative of the price with respect to the time that passes"
+    theta::T
+    "Derivative of the price with respect to the discount rate"
+    rho::T
+end
+
+function PricingResult(price::Real, delta::Real, gamma::Real, vega::Real, theta::Real,
+                       rho::Real)
+    return PricingResult(promote(price, delta, gamma, vega, theta, rho)...)
+end
+
+function Base.show(io::IO, ::MIME"text/plain", result::PricingResult)
+    print(io, typeof(result), ":")
+    for name in fieldnames(PricingResult)
+        print(io, "\n  ", rpad(name, 5), " = ", getfield(result, name))
+    end
+end
+
+"""
+    greeks(engine, instrument, model, market_data) -> PricingResult
+
+Compute the price and the Greeks of `instrument` under `model` with `engine` and `market_data`.
+
+Load ForwardDiff.jl before you call `greeks`. If ForwardDiff.jl is not loaded, `greeks` throws
+`ArgumentError`. `greeks` accepts the arguments that [`price`](@ref) accepts.
+
+Each Greek is the derivative with respect to one input, and the other inputs do not change:
+
+- Delta and gamma: the spot price.
+- Vega: the volatility of `market_data`. If `model` does not read that volatility, vega is
+  zero. [`HestonModel`](@ref FinancialDerivatives.Models.HestonModelModule.HestonModel)
+  is an example.
+- Theta: the time that passes. The time to expiration decreases by the same time.
+- Rho: the discount rate of `market_data`.
+
+If a rate or a volatility is a function of the horizon, the shift of vega or of rho is the
+same for each horizon. For theta, the forward rates and the forward volatility between two
+dates do not change. If the rates and the volatility are constant, theta is minus the
+derivative with respect to the time to expiration.
+
+The method of each Greek depends on the engine:
+
+- [`AnalyticEngine`](@ref): automatic differentiation of `price` gives each Greek.
+- [`MonteCarloEngine`](@ref): automatic differentiation gives delta, vega, theta and rho.
+  Gamma is a central difference of delta, with a spot price 1 % above and 1 % below the
+  spot price. The price and each Greek use the same random numbers. `greeks` does not
+  change the state of the random number generator of `engine`.
+- [`BinomialEngine`](@ref): the values at the nodes of the first two steps give delta, gamma
+  and theta, as in QuantLib. Automatic differentiation gives vega and rho. The tree must
+  have 2 steps or more.
+
+The price of a tree is a piecewise linear function of the spot price. Its derivative has a
+large error, and its second derivative is zero. The price of a simulation is also piecewise
+linear, thus its gamma is a difference.
+"""
+function greeks end
 
 """
     simulate(engine, model, market_data, t) -> Matrix

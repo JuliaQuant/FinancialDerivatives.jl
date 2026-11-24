@@ -4,6 +4,7 @@ using Dates
 using Random
 using Statistics
 using BusinessDays
+using ForwardDiff
 using FinancialDerivatives
 
 # --- Equity options ---
@@ -223,4 +224,49 @@ end
 
 @testset "Aqua" begin
     Aqua.test_all(FinancialDerivatives)
+end
+
+@testset "Greeks against QuantLib" begin
+    # test/quantlib/greeks_reference.py gives the reference values, with QuantLib-Python 1.44.
+    # A Monte Carlo tolerance is four standard deviations of the estimate.
+    bs_put = (price=3.34557497274416, delta=-0.24105885606746155,
+              gamma=0.014758227069771427, vega=21.83408936349745,
+              theta=-5.509688008490092, rho=-13.53770658714591)
+    gk_call = (price=14.494019091892891, delta=0.7374962475271192,
+               gamma=0.01500424833620849, vega=22.198066031650914,
+               theta=-7.870951415516993, rho=29.221942517664193)
+    crr_american_put = (price=3.4104758570946734, delta=-0.24721640215035992,
+                        gamma=0.015324637702868456, vega=22.314208903786437,
+                        theta=-5.736697564821597, rho=-11.731479870091821)
+    lr_european_call = (price=15.045679936878148, delta=0.7539332975207942,
+                        gamma=0.014775570925776502, vega=21.83408720418889,
+                        theta=-8.91245610987515, rho=29.76484943032709)
+    # A tree of 2001 steps gives the reference of the simulation of an American option.
+    american_put = (price=3.4108004295503163, delta=-0.2472810939296119,
+                    gamma=0.015326269820309118, vega=22.06512334201438,
+                    theta=-5.737157021930102, rho=-11.737180870237118)
+    heston_call = (price=14.99755937766442, delta=0.7929627921804538,
+                   gamma=0.012613969353836295, vega=0.0, theta=-8.041385112369897,
+                   rho=31.709019350500963)
+    heston = HestonModel(; v=0.09, v̄=0.0625, κ=1.5, σ=0.4, ρ=-0.6)
+
+    cases = [(AnalyticEngine(), eu_put, BlackScholes(), eu_md, bs_put, 1e-10),
+             (AnalyticEngine(), fxc, GarmanKohlhagen(), fx_md, gk_call, 1e-10),
+             (BinomialEngine(), am_put, BlackScholes(), eu_md, crr_american_put, 1e-4),
+             (BinomialEngine(; scheme=LeisenReimer()), eu_call, BlackScholes(), eu_md,
+              lr_european_call, 1e-3),
+             (MonteCarloEngine(; num_paths=100_000, rng=Xoshiro(59)), eu_put,
+              BlackScholes(), eu_md, bs_put, 0.03),
+             (MonteCarloEngine(; num_paths=40_000, num_steps=100, rng=Xoshiro(59)), am_put,
+              BlackScholes(), eu_md, american_put, 0.07),
+             (AnalyticEngine(), eu_call, heston, eu_md, heston_call, 1e-4)]
+
+    for (engine, option, model, md, reference, rtol) in cases
+        result = greeks(engine, option, model, md)
+        for (name, value) in pairs(reference)
+            # The gamma of a simulation is a difference of two deltas, thus it has more noise.
+            tol = name == :gamma && engine isa MonteCarloEngine ? 3rtol : rtol
+            @test getfield(result, name) ≈ value rtol = tol atol = 1e-12
+        end
+    end
 end

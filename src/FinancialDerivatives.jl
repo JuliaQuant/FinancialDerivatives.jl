@@ -21,6 +21,11 @@ A closed-form formula of one model, for example the Heston model, has one method
 
     simulate(engine, model, market_data, t)
 
+[`greeks`](@ref) returns the price and the Greeks in a [`PricingResult`](@ref). It accepts the arguments of `price`.
+Load ForwardDiff.jl before you call `greeks`:
+
+    greeks(engine, instrument, model, market_data)
+
 # Design patterns
 
 The package is based on the following software design patterns:
@@ -40,6 +45,9 @@ The package is based on the following software design patterns:
     Unlike the classic Template method, the types supply the steps through multiple dispatch, not through inheritance.
 - **Facade**: one module gives the caller a single point of access to many submodules.  After `using FinancialDerivatives`,  
     the caller does not need the names of the submodules.
+- **Decorator**: a wrapper type has the interface of the type that it wraps, and changes some of the results.
+    Here, [`greeks`](@ref) wraps the market data in a type that shifts the spot price, the volatility, the rates and the time.
+    The engines read the wrapper through the same accessors, thus each engine gives its Greeks with no change.
 
 The package also applies the dependency inversion principle to the market data, the models, and the schemes.
 The engines read them only through functions, and do not read their fields.
@@ -47,6 +55,7 @@ For example, the engines read the market data through the accessors, such as [`s
 If a new type implements those functions, the engines accept the new type.
 The instruments are different: the engines read the fields `k` and `t` of an option.
 A new option type must have those fields, and must have [`payoff`](@ref) and [`isamerican`](@ref) methods.
+For theta, `greeks` also calls the constructor of the option type with the arguments `k`, `t` and `call`.
 
 # Examples
 

@@ -98,6 +98,15 @@ price
 simulate
 ```
 
+## Greeks
+
+Load ForwardDiff.jl before you call `greeks`.
+
+```@docs
+greeks
+PricingResult
+```
+
 ## Private
 
 ```@docs

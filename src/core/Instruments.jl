@@ -222,4 +222,14 @@ end
 "Return `true` if the holder can exercise the `Option` `o` before the expiry"
 isamerican(o::Option) = o isa AmericanOption
 
+"""
+Return an option with the terms of `option` and the time to expiration `t`.
+
+The method calls the constructor of the type of `option` with the arguments `k`, `t` and `call`.
+"""
+function with_expiry(option::Option, t)
+    (; k) = option
+    return Base.typename(typeof(option)).wrapper(k, t, iscall(option))
+end
+
 end # module

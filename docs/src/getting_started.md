@@ -38,6 +38,25 @@ julia> price(BinomialEngine(; scheme=JarrowRudd()), american, BlackScholes(), md
 3.3074954524117497
 ```
 
+To get the Greeks, load ForwardDiff.jl and call `greeks` with the arguments of `price`.
+The result holds the price and the Greeks:
+
+```julia
+julia> using ForwardDiff
+
+julia> result = greeks(AnalyticEngine(), opt, BlackScholes(), md)
+PricingResult{Float64}:
+  price = 3.228193652590808
+  delta = -0.23499674426950679
+  gamma = 0.014586463932749608
+  vega  = 21.579974037492583
+  theta = -5.227515365760248
+  rho   = -13.180866450184842
+
+julia> result.delta
+-0.23499674426950679
+```
+
 A model holds its parameters. To get the paths of a model, call `simulate`.
 Each column of the result is one path:
 
