@@ -150,6 +150,8 @@ The [`AnalyticEngine`](@ref), the [`BinomialEngine`](@ref) and the [`MonteCarloE
 each have one generic method for the subtypes of
 [`LognormalModel`](@ref FinancialDerivatives.Models.LognormalModel).
 A closed-form formula of one model has one method for its combination of types.
+The [`MonteCarloEngine`](@ref) also has a method for the path-dependent
+[`AsianOption`](@ref FinancialDerivatives.Instruments.AsianOption).
 If a combination has no method, `price` throws a `MethodError`.
 """
 function price end

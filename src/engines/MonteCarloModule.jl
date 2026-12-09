@@ -65,6 +65,26 @@ function price(engine::MonteCarloEngine, option::Option, model::LognormalModel,
     return discount_factor(md, zero(t), t) * mean(z -> payoff(option, step(s, z)), shocks)
 end
 
+"""
+Price an [`AsianOption`](@ref) under a [`LognormalModel`](@ref) with Monte Carlo simulation.
+
+The value is the mean of the discounted payoffs of the simulated paths. The payoff of a
+path uses the arithmetic mean of the path at the `num_steps` fixings. The fixings have
+equal intervals, and the last fixing is at the expiry. The spot price at the time zero is
+not a fixing.
+"""
+function price(engine::MonteCarloEngine, option::AsianOption, model::LognormalModel,
+               md::AbstractMarketData)
+    (; k, t) = option
+    # The first row holds the spot price at the time zero, thus the fixings start at row 2.
+    averages = mean(@view(simulate(engine, model, md, t)[2:end, :]); dims=1)
+    # No `payoff` method takes the average. With one, the tree would price an Asian
+    # option as a European option and give no error.
+    gain(a) = iscall(option) ? max(a - k, 0) : max(k - a, 0)
+
+    return discount_factor(md, zero(t), t) * mean(gain, averages)
+end
+
 function least_squares_price(engine, option, model, md)
     (; k, t) = option
     (; num_steps) = engine

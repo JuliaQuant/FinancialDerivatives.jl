@@ -86,6 +86,18 @@ end
           price(AnalyticEngine(), fxp, GarmanKohlhagen(), fx_md) atol = 0.01
 end
 
+@testset "Asian options against QuantLib" begin
+    # test/quantlib/asian_reference.py gives the reference values, with QuantLib-Python 1.44.
+    # The six fixings are monthly, as in the script. The tolerance is four standard errors.
+    engine = MonteCarloEngine(; num_paths=400_000, num_steps=6, rng=Xoshiro(59))
+    call = AsianOption(90.0, 180 / 365, true)
+    put = AsianOption(90.0, 180 / 365, false)
+    @test price(engine, call, BlackScholes(), eu_md) ≈ 12.253714474329584 atol = 0.094
+    @test price(engine, put, BlackScholes(), eu_md) ≈ 1.3668070521900226 atol = 0.023
+    # The tree must not price an Asian option as a European option.
+    @test_throws MethodError price(BinomialEngine(), call, BlackScholes(), eu_md)
+end
+
 @testset "Term structure" begin
     # Each curve fails outside the horizons from zero to the expiry.
     t = 2.0
