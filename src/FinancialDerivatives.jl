@@ -16,7 +16,6 @@ Multiple dispatch selects the method from the types of the four arguments.
 The closed-form formula, the binomial tree and the Monte Carlo simulation of the lognormal models are generic methods.
 A generic method accepts each model that implements the functions that the method calls.
 A closed-form formula of one model, for example the Heston model, has one method for its combination of types.
-A path-dependent option, for example the [`AsianOption`](@ref), has its own Monte Carlo method for the lognormal models.
 
 [`simulate`](@ref) returns the simulated paths of a model:
 
@@ -48,8 +47,6 @@ For example, the engines read the market data through the accessors, such as [`s
 If a new type implements those functions, the engines accept the new type.
 The instruments are different: the engines read the fields `k` and `t` of an option.
 A new option type must have those fields, and must have [`payoff`](@ref) and [`isamerican`](@ref) methods.
-A path-dependent option has no `payoff` method, because its payoff depends on the full path.
-If an engine has no method of its own for such an option, `price` throws a `MethodError`.
 
 # Examples
 

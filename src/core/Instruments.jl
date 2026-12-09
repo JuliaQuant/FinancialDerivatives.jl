@@ -122,11 +122,6 @@ end
 """
 [Asian option](https://en.wikipedia.org/wiki/Option_style#Asian_option).
 
-The payoff uses the arithmetic mean of the price of the underlying at the fixings. A fixing
-is a time at which the price goes into the mean. The
-[`MonteCarloEngine`](@ref FinancialDerivatives.Engines.MonteCarloEngine) prices this
-option, and its `num_steps` sets the number of fixings.
-
 # Arguments
 - `k`: strike price
 - `t`: time to expiration
