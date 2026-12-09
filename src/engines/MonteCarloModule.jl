@@ -65,6 +65,21 @@ function price(engine::MonteCarloEngine, option::Option, model::LognormalModel,
     return discount_factor(md, zero(t), t) * mean(z -> payoff(option, step(s, z)), shocks)
 end
 
+"""
+Price an [`AsianOption`](@ref) under a [`LognormalModel`](@ref) with Monte Carlo simulation.
+
+The value is the mean of the discounted payoffs of the simulated paths. The payoff of a
+path uses the arithmetic mean of the path at the `num_steps` fixings. 
+"""
+function price(engine::MonteCarloEngine, option::AsianOption, model::LognormalModel,
+               md::AbstractMarketData)
+    (; k, t) = option
+    averages = mean(@view(simulate(engine, model, md, t)[2:end, :]); dims=1)
+    return discount_factor(md, zero(t), t) * mean(
+            iscall(option) ? max(a - k, 0) : max(k - a, 0), 
+        averages)
+end
+
 function least_squares_price(engine, option, model, md)
     (; k, t) = option
     (; num_steps) = engine
