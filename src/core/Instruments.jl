@@ -232,4 +232,14 @@ function with_expiry(option::Option, t)
     return Base.typename(typeof(option)).wrapper(k, t, iscall(option))
 end
 
+"""
+Return an [`AsianOption`](@ref) with the terms of `option` and the time to expiration `t`.
+
+Each fixing moves by the same time as the expiry. Thus the time from each fixing to the expiry does not change.
+"""
+function with_expiry(option::AsianOption, t)
+    (; k, fixings) = option
+    return AsianOption(k, t, iscall(option), fixings .- (option.t - t))
+end
+
 end # module

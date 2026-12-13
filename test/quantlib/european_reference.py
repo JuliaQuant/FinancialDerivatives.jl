@@ -1,10 +1,14 @@
-"""Print the QuantLib reference values of the "Greeks against QuantLib" test set.
+"""Print the QuantLib reference values of the "European options against QuantLib" test set.
 
-Run: python -I test/quantlib/greeks_reference.py (QuantLib-Python 1.44 made the values in
-test/runtests.jl). Each case has the same inputs as the case of the same name in the test.
+Run the script in the image of test/quantlib/Dockerfile (QuantLib-Python 1.44), from the
+repository root:
 
-If a QuantLib engine does not give a Greek, the script uses a central finite difference of
-the QuantLib price. A Greek of a Monte Carlo case uses a reference with no simulation error.
+    docker build -t financialderivatives-quantlib:1.44 test/quantlib
+    docker run --rm --network none -v "$PWD/test/quantlib:/scripts:ro" \
+        financialderivatives-quantlib:1.44 /scripts/european_reference.py
+
+Each case has the same inputs as the case of the same name in the test. If a QuantLib engine
+does not give a Greek, the script uses a central finite difference of the QuantLib price.
 """
 
 import QuantLib as ql
@@ -37,12 +41,9 @@ heston = ql.HestonModel(ql.HestonProcess(curve(rate), curve(dividend), ql.QuoteH
                                          0.09, 1.5, 0.0625, 0.4, -0.6))
 
 
-def option(call, american, engine, days=DAYS):
+def option(call, engine, days=DAYS):
     payoff = ql.PlainVanillaPayoff(ql.Option.Call if call else ql.Option.Put, STRIKE)
-    maturity = TODAY + days
-    exercise = (ql.AmericanExercise(TODAY, maturity) if american
-                else ql.EuropeanExercise(maturity))
-    result = ql.VanillaOption(payoff, exercise)
+    result = ql.VanillaOption(payoff, ql.EuropeanExercise(TODAY + days))
     result.setPricingEngine(engine)
     return result
 
@@ -63,14 +64,14 @@ def central(quote, h, value):
 
 
 def analytic(call, process):
-    o = option(call, False, ql.AnalyticEuropeanEngine(process))
+    o = option(call, ql.AnalyticEuropeanEngine(process))
     return dict(price=o.NPV(), delta=o.delta(), gamma=o.gamma(), vega=o.vega(),
                 theta=o.theta(), rho=o.rho())
 
 
-def tree(call, american, scheme, steps):
+def leisen_reimer(call):
     # The tree gives the price, delta, gamma and theta. Vega and rho are finite differences.
-    o = option(call, american, ql.BinomialVanillaEngine(equity, scheme, steps))
+    o = option(call, ql.BinomialVanillaEngine(equity, "lr", 1001))
     return dict(price=o.NPV(), delta=o.delta(), gamma=o.gamma(),
                 vega=central(vol, 1e-4, o.NPV), theta=o.theta(),
                 rho=central(rate, 1e-4, o.NPV))
@@ -78,11 +79,11 @@ def tree(call, american, scheme, steps):
 
 def heston_greeks(call):
     engine = ql.AnalyticHestonEngine(heston)
-    o = option(call, False, engine)
+    o = option(call, engine)
     h = 0.1
     up, down = bumped(spot, h, o.NPV)
-    later = option(call, False, engine, DAYS + 1).NPV()
-    earlier = option(call, False, engine, DAYS - 1).NPV()
+    later = option(call, engine, DAYS + 1).NPV()
+    earlier = option(call, engine, DAYS - 1).NPV()
     # The Heston model does not read the volatility of the market data, thus vega is zero.
     return dict(price=o.NPV(), delta=(up - down) / (2 * h),
                 gamma=(up - 2 * o.NPV() + down) / h**2, vega=0.0,
@@ -90,13 +91,10 @@ def heston_greeks(call):
 
 
 CASES = {
-    "analytic_bs_put": lambda: analytic(False, equity),
-    "analytic_gk_call": lambda: analytic(True, fx),
-    "tree_crr_american_put": lambda: tree(False, True, "crr", 1000),
-    "tree_lr_european_call": lambda: tree(True, False, "lr", 1001),
-    "mc_european_put": lambda: analytic(False, equity),
-    "mc_american_put": lambda: tree(False, True, "lr", 2001),
-    "heston_european_call": lambda: heston_greeks(True),
+    "bs_put": lambda: analytic(False, equity),
+    "gk_call": lambda: analytic(True, fx),
+    "lr_call": lambda: leisen_reimer(True),
+    "heston_call": lambda: heston_greeks(True),
 }
 
 if __name__ == "__main__":
