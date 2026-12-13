@@ -52,6 +52,41 @@ jobs:
         with:
           files: lcov.info
           fail_ci_if_error: false
+  jet:
+    name: JET
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          # Each JET release supports one Julia minor version, so JET runs on one version only.
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - run: julia --project=test/jet -e 'using Pkg; Pkg.instantiate()'
+      - run: julia --project=test/jet test/jet/runtests.jl
+  trim:
+    name: Trimmed library
+    runs-on: ubuntu-latest
+    # Trimming is still experimental: a failure here must not turn the run red yet.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - name: Install JuliaC
+        run: julia --project=@juliac -e 'using Pkg; Pkg.add(name="JuliaC", version="0.3")'
+      - name: Build the trimmed library
+        run: >-
+          julia --project=@juliac -m JuliaC
+          --output-lib build/lib/libeuropean_call --project test/trim
+          --compile-ccallable --trim=safe --experimental --bundle build
+          test/trim/european_call.jl
+      - name: Call the library from C
+        run: |
+          gcc -o build/main test/trim/main.c -Lbuild/lib -leuropean_call -lm -Wl,-rpath,'$ORIGIN/lib'
+          build/main
   docs:
     name: Documentation
     runs-on: ubuntu-latest

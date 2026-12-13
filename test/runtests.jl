@@ -1,4 +1,5 @@
 using Test
+using Aqua
 using Dates
 using Random
 using Statistics
@@ -218,4 +219,8 @@ end
     @test_throws ArgumentError EuropeanOption(; k=100.0, t0=Date(2024, 11, 23),
                                               t1=Date(2024, 11, 24), call=true,
                                               daycount=nyse)
+end
+
+@testset "Aqua" begin
+    Aqua.test_all(FinancialDerivatives)
 end

@@ -89,7 +89,10 @@ function price(engine::MonteCarloEngine, option::AsianOption, model::LognormalMo
     (; t, fixings) = option
     paths = simulate(engine, model, md, [zero(t); fixings])
     prices = @view(paths[2:end, :])
-    return discount_factor(md, zero(t), t) * mean(p -> payoff(option, p), eachcol(prices))
+    # Inference gives up on a `mean` inside a `mean`, and the price then infers as `Any`.
+    # The generator avoids the nested reduction.
+    return discount_factor(md, zero(t), t) *
+           mean(payoff(option, p) for p in eachcol(prices))
 end
 
 function least_squares_price(engine, option, model, md)

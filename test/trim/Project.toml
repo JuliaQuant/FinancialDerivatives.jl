@@ -1,0 +1,5 @@
+[deps]
+FinancialDerivatives = "43843433-91eb-5384-8a0e-cbb992997742"
+
+[sources]
+FinancialDerivatives = {path = "../.."}

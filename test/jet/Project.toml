@@ -1,0 +1,10 @@
+[deps]
+FinancialDerivatives = "43843433-91eb-5384-8a0e-cbb992997742"
+JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[sources]
+FinancialDerivatives = {path = "../.."}
+
+[compat]
+JET = "0.13"
