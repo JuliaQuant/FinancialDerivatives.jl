@@ -5,7 +5,7 @@ using ..Instruments
 using ..MarketData
 using ..MarketData: AbstractMarketData, roll, shift
 using ..Models: Model, LognormalModel, log_variance
-using Random: Xoshiro
+using Random: RandomDevice, Xoshiro
 import ..Engines: greeks
 
 const NO_BACKEND = "Load ForwardDiff.jl before you call `greeks`"
@@ -32,17 +32,15 @@ end
 same_draws(engine::PricingEngine) = engine
 
 """
-Return `engine` with a random number generator that `copy` accepts.
+Return `engine` with a generator that `copy` can reproduce.
 
-If `copy` does not accept the generator of `engine`, for example `RandomDevice`, one number
-from that generator seeds a new `Xoshiro` generator.
+A `RandomDevice` has no state to copy. Thus one number from it seeds a new `Xoshiro`
+generator.
 """
-function with_copyable_rng(engine::MonteCarloEngine)
-    (; num_paths, num_steps, rng) = engine
-    applicable(copy, rng) && return engine
+reproducible(engine::PricingEngine) = engine
+function reproducible((; num_paths, num_steps, rng)::MonteCarloEngine{RandomDevice})
     return MonteCarloEngine(num_paths, num_steps, Xoshiro(rand(rng, UInt64)))
 end
-with_copyable_rng(engine::PricingEngine) = engine
 
 """
 Price of `option` as a function of the shifts of the market data `md`.
@@ -121,7 +119,7 @@ market_vega(::Model, vega) = oftype(vega, NaN)
 market_vega(::LognormalModel, vega) = vega
 
 function greeks(engine::PricingEngine, option::Option, model::Model, md::AbstractMarketData)
-    V = PriceFunction(with_copyable_rng(engine), option, model, md)
+    V = PriceFunction(reproducible(engine), option, model, md)
     (; delta, vega, theta, rho) = first_order_greeks(V)
     return PricingResult(V(), delta, spot_gamma(V), market_vega(model, vega), theta, rho)
 end

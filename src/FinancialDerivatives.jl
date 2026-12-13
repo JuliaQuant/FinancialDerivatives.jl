@@ -62,18 +62,6 @@ The instruments are different: the engines read the fields `k` and `t` of an opt
 A new option type must have those fields, and must have [`payoff`](@ref) and [`isamerican`](@ref) methods.
 For theta, `greeks` also calls the constructor of the option type with the arguments `k`, `t` and `call`.
 
-# Examples
-
-These calls compute the value of the same option with three different algorithms.
-
-```julia
-option = AmericanOption(90.0, 0.5, false)
-md = EquityMarketData(; spot_price=100.0, risk_free_rate=0.05, dividend_yield=0.0, volatility=0.3)
-
-price(BinomialEngine(; scheme=CoxRossRubinstein()), option, BlackScholes(), md)
-price(BinomialEngine(; scheme=JarrowRudd()), option, BlackScholes(), md)
-price(MonteCarloEngine(), option, BlackScholes(), md)
-```
 """
 module FinancialDerivatives
 
