@@ -15,9 +15,16 @@ standard_normals(rng::AbstractRNG, dims...) = randn(rng, dims...)
 # The last time is exactly `t`, thus no step reads the market data after the horizon.
 time_grid(t, num_steps) = range(zero(t), t; length=num_steps + 1)
 
-function simulate((; num_paths, num_steps, rng)::MonteCarloEngine, model::OneFactorModel,
-                  md::AbstractMarketData, t)
-    times = time_grid(t, num_steps)
+function simulate(engine::MonteCarloEngine, model::OneFactorModel,
+                  md::AbstractMarketData, t::Real)
+    return simulate(engine, model, md, time_grid(t, engine.num_steps))
+end
+
+function simulate((; num_paths, rng)::MonteCarloEngine, model::OneFactorModel,
+                  md::AbstractMarketData, times::AbstractVector)
+    iszero(first(times)) ||
+        throw(ArgumentError("The first time must be zero, got $(first(times))"))
+    num_steps = length(times) - 1
     steps = [transition(model, md, times[n], times[n + 1]) for n in 1:num_steps]
     shocks = standard_normals(rng, num_steps, num_paths)
     x0 = initial_state(model, md)
@@ -63,6 +70,26 @@ function price(engine::MonteCarloEngine, option::Option, model::LognormalModel,
     shocks = standard_normals(rng, 1, num_paths)
 
     return discount_factor(md, zero(t), t) * mean(z -> payoff(option, step(s, z)), shocks)
+end
+
+"""
+Price an [`AsianOption`](@ref) under a [`LognormalModel`](@ref) with Monte Carlo simulation.
+
+The value is the mean of the discounted payoffs of the simulated paths. The method
+simulates each path only at the fixings of the option. The step of a lognormal model is
+exact, thus the method does not use `num_steps`.
+
+# References
+- Kemna, A. G. Z., and Vorst, A. C. F. (1990). A pricing method for options based on
+  average asset values. *Journal of Banking & Finance*, 14(1), 113-129.
+  [doi:10.1016/0378-4266(90)90039-5](https://doi.org/10.1016/0378-4266%2890%2990039-5)
+"""
+function price(engine::MonteCarloEngine, option::AsianOption, model::LognormalModel,
+               md::AbstractMarketData)
+    (; t, fixings) = option
+    paths = simulate(engine, model, md, [zero(t); fixings])
+    prices = @view(paths[2:end, :])
+    return discount_factor(md, zero(t), t) * mean(p -> payoff(option, p), eachcol(prices))
 end
 
 function least_squares_price(engine, option, model, md)

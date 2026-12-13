@@ -150,17 +150,23 @@ The [`AnalyticEngine`](@ref), the [`BinomialEngine`](@ref) and the [`MonteCarloE
 each have one generic method for the subtypes of
 [`LognormalModel`](@ref FinancialDerivatives.Models.LognormalModel).
 A closed-form formula of one model has one method for its combination of types.
+The [`MonteCarloEngine`](@ref) also has a method for the path-dependent
+[`AsianOption`](@ref FinancialDerivatives.Instruments.AsianOption).
 If a combination has no method, `price` throws a `MethodError`.
 """
 function price end
 
 """
     simulate(engine, model, market_data, t) -> Matrix
+    simulate(engine, model, market_data, times) -> Matrix
 
 Simulate paths of the state of `model` from the time zero to the time `t`, in years.
 
 Each column of the result is one path. The first row holds the initial state. The last row
 holds the state at the time `t`.
+
+If the last argument is a vector `times`, row `n` of the result holds the state at the time
+`times[n]`. The first time must be zero.
 """
 function simulate end
 

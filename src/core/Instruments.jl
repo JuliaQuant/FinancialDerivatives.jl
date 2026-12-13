@@ -1,6 +1,7 @@
 module Instruments
 
 using Dates
+using Statistics: mean
 
 export FinancialInstrument
 export Derivative, Forward, Future, Option, Swap, Swaption
@@ -126,18 +127,35 @@ end
 - `k`: strike price
 - `t`: time to expiration
 - `call`: `true` if call, `false` if put
+- `fixings`: increasing times, after zero and not after `t`, at which the price of the underlying goes into the mean
 """
-struct AsianOption{KT<:Real,TT<:Real} <: Option
+struct AsianOption{KT<:Real,TT<:Real,FT<:AbstractVector{<:Real}} <: Option
     k::KT
     t::TT
     call::Bool
+    fixings::FT
+
+    function AsianOption(k::KT, t::TT, call::Bool,
+                         fixings::FT) where {KT<:Real,TT<:Real,FT<:AbstractVector{<:Real}}
+        valid = !isempty(fixings) && issorted(fixings) && allunique(fixings) &&
+                0 < first(fixings) && last(fixings) <= t
+        valid || throw(ArgumentError("The fixings must increase, and each fixing must be " *
+                                     "after zero and not after the expiry $t"))
+        return new{KT,TT,FT}(k, t, call, fixings)
+    end
 end
 
-"Construct [`AsianOption`](@ref) with issue `t0` and expiry `t1` `Date`s. The day count `daycount` converts the two dates to the time `t`."
+"""
+Construct [`AsianOption`](@ref) with issue `t0` and expiry `t1` `Date`s, and the `Date`s `fixing_dates`. The day count `daycount` converts each date to a time.
+
+By default, the fixing dates are all the days from the day after `t0` to `t1`.
+"""
 function AsianOption(; k::Real, t0::Date, t1::Date, call::Bool,
-                     daycount::DayCount=Actual365Fixed())
+                     daycount::DayCount=Actual365Fixed(),
+                     fixing_dates=(t0 + Day(1)):Day(1):t1)
     t = time_to_expiration(t0, t1, daycount)
-    return AsianOption(k, t, call)
+    fixings = [time_to_expiration(t0, d, daycount) for d in fixing_dates]
+    return AsianOption(k, t, call, fixings)
 end
 
 """
@@ -188,6 +206,17 @@ Return the amount that `option` pays at exercise for the price `s` of the underl
 function payoff(option::Union{EuropeanOption,AmericanOption,FXOption}, s)
     (; k) = option
     return iscall(option) ? max(s - k, 0) : max(k - s, 0)
+end
+
+"""
+Return the amount that `option` pays at the expiry for the prices `path` of the underlying at the fixings.
+
+The payoff uses the arithmetic mean of `path`.
+"""
+function payoff(option::AsianOption, path::AbstractVector)
+    (; k) = option
+    a = mean(path)
+    return iscall(option) ? max(a - k, 0) : max(k - a, 0)
 end
 
 "Return `true` if the holder can exercise the `Option` `o` before the expiry"
