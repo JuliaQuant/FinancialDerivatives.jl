@@ -88,13 +88,16 @@ end
 
 @testset "Asian options against QuantLib" begin
     # test/quantlib/asian_reference.py gives the reference values, with QuantLib-Python 1.44.
-    engine = MonteCarloEngine(; num_paths=400_000, num_steps=6, rng=Xoshiro(59))
-    call = AsianOption(90.0, 180 / 365, true)
-    put = AsianOption(90.0, 180 / 365, false)
+    engine = MonteCarloEngine(; num_paths=400_000, rng=Xoshiro(59))
+    fixings = (30:30:180) ./ 365
+    call = AsianOption(90.0, 180 / 365, true, fixings)
+    put = AsianOption(90.0, 180 / 365, false, fixings)
     @test price(engine, call, BlackScholes(), eu_md) ≈ 12.253714474329584 atol = 0.094
     @test price(engine, put, BlackScholes(), eu_md) ≈ 1.3668070521900226 atol = 0.023
     # The tree must not price an Asian option as a European option.
     @test_throws MethodError price(BinomialEngine(), call, BlackScholes(), eu_md)
+    daily = AsianOption(; k=90.0, t0=Date(2025, 1, 2), t1=Date(2025, 7, 1), call=true)
+    @test daily.fixings == (1:180) ./ 365
 end
 
 @testset "Term structure" begin
@@ -129,6 +132,7 @@ end
 @testset "Invalid inputs" begin
     @test_throws ArgumentError BinomialEngine(; steps=0)
     @test_throws ArgumentError MonteCarloEngine(; num_steps=0)
+    @test_throws ArgumentError AsianOption(90.0, 1.0, true, [0.5, 0.25])
     @test_throws ArgumentError EquityMarketData(; spot_price=100.0, risk_free_rate="5%",
                                                 dividend_yield=0.0, volatility=0.3)
 

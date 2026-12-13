@@ -158,11 +158,15 @@ function price end
 
 """
     simulate(engine, model, market_data, t) -> Matrix
+    simulate(engine, model, market_data, times) -> Matrix
 
 Simulate paths of the state of `model` from the time zero to the time `t`, in years.
 
 Each column of the result is one path. The first row holds the initial state. The last row
 holds the state at the time `t`.
+
+If the last argument is a vector `times`, row `n` of the result holds the state at the time
+`times[n]`. The first time must be zero.
 """
 function simulate end
 
