@@ -9,3 +9,5 @@ build
 # compat bounds in Project.toml.
 /Manifest.toml
 /docs/Manifest.toml
+/test/jet/Manifest.toml
+/test/trim/Manifest.toml
