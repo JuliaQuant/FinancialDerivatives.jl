@@ -4,7 +4,7 @@ using ..Engines
 using ..Instruments
 using ..MarketData
 using ..Models: LognormalModel, log_growth, log_variance
-using ..GreeksModule: price_gradient
+using ..GreeksModule: PriceFunction, first_order_greeks
 import ..Engines: greeks, price, tree_parameters, tree_steps
 
 tree_steps(::BinomialScheme, steps) = steps
@@ -36,10 +36,10 @@ function tree_parameters(::Tian, m, w, _, _)
     return u, d, up_probability(u, d, m)
 end
 
-# The Peizer-Pratt inversion needs an odd number of steps.
+"Return `steps` rounded up to an odd number, for the Peizer-Pratt inversion."
 tree_steps(::LeisenReimer, steps) = isodd(steps) ? steps : steps + 1
 
-# Peizer-Pratt inversion of the normal distribution function at `z`, for `n` steps.
+"Return the Peizer-Pratt inversion of the normal distribution at `z`, for `n` steps."
 function peizer_pratt(z, n)
     return 0.5 + sign(z) * 0.5 * √(1 - exp(-((z / (n + 1 / 3))^2) * (n + 1 / 6)))
 end
@@ -75,7 +75,7 @@ function equal_variance_times(md, t, steps)
     return push!(times, t)
 end
 
-# The times, the moves and the discount factors of the steps of the tree.
+"Return the times, the moves and the discount factors of the steps of the tree."
 function build_tree((; steps, scheme)::BinomialEngine, option, model, md)
     (; k, t) = option
     s = spot(md)
@@ -100,10 +100,10 @@ function build_tree((; steps, scheme)::BinomialEngine, option, model, md)
     return (; times, moves, discounts, ratio, lows)
 end
 
-# Price of the underlying at the node `i` of the step `j`.
+"Return the price of the underlying at the node `i` of the step `j`."
 node_price((; lows, ratio), j, i) = exp(lows[j + 1] + i * ratio)
 
-# Replace the values of the step `j + 1` with the values of the step `j`.
+"Replace the values of the step `j + 1` with the values of the step `j`."
 function step_back!(values, tree, option, j)
     (; moves, discounts) = tree
     p = moves[j + 1][3]
@@ -118,11 +118,10 @@ function step_back!(values, tree, option, j)
     return values
 end
 
-# Values of the option at the nodes of the step `level`.
+"Return the values of the option at the nodes of the step `level`."
 function rollback(tree, option, level)
     (; moves, discounts) = tree
     n = length(moves)
-    # The element type must hold the type of each input, for example a dual number.
     T = typeof(discounts[1] * moves[1][3] * payoff(option, node_price(tree, n, 1)))
     values = T[payoff(option, node_price(tree, n, i)) for i in 0:n]
     for j in (n - 1):-1:level
@@ -165,7 +164,11 @@ function greeks(engine::BinomialEngine, option::Option, model::LognormalModel,
     ds = s2[2] - spot(md)
     theta = (v2[2] - delta * ds - gamma * ds^2 / 2 - value) / tree.times[3]
 
-    _, vega, _, rho = price_gradient(engine, option, model, md)
+    # In the trees of the other schemes, a change of the volatility or of the rate moves the
+    # nodes across the strike. Thus the derivative of their price can have an error of more
+    # than 1 %.
+    leisen_reimer = BinomialEngine(engine.steps, LeisenReimer())
+    (; vega, rho) = first_order_greeks(PriceFunction(leisen_reimer, option, model, md))
     return PricingResult(value, delta, gamma, vega, theta, rho)
 end
 

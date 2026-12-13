@@ -156,4 +156,75 @@ end
 
 short_rate(md::InterestRateMarketData) = md.short_rate
 
+"""
+    roll(x, dt)
+
+Return `x` after the time `dt`, in years.
+
+For market data, the forward rates and the forward volatilities do not change. For an
+option, the time to expiration decreases by `dt`.
+"""
+function roll end
+
+"""
+Market data `md` after the time `elapsed`, in years.
+
+The rate and the volatility for the horizon `t` are the forward values from `elapsed` to
+`elapsed + t` in `md`. The spot price, the dividend yield and the short rate do not change.
+"""
+struct RolledMarketData{M<:AbstractMarketData,T} <: AbstractMarketData
+    md::M
+    elapsed::T
+end
+
+roll(md::AbstractMarketData, dt) = RolledMarketData(md, dt)
+
+"Return the forward rate from the horizon `start` to the horizon `start + t`."
+function forward(rate, start, t)
+    # The engines multiply a rate at the horizon zero by zero. Any finite value is correct.
+    iszero(t) && return rate(start)
+    return (rate(start + t) * (start + t) - rate(start) * start) / t
+end
+
+spot((; md)::RolledMarketData) = spot(md)
+function discount_rate((; md, elapsed)::RolledMarketData, t)
+    return forward(h -> discount_rate(md, h), elapsed, t)
+end
+function foreign_rate((; md, elapsed)::RolledMarketData, t)
+    return forward(h -> foreign_rate(md, h), elapsed, t)
+end
+dividend_yield((; md)::RolledMarketData) = dividend_yield(md)
+function volatility((; md, elapsed)::RolledMarketData, t)
+    return √forward(h -> volatility(md, h)^2, elapsed, t)
+end
+short_rate((; md)::RolledMarketData) = short_rate(md)
+
+"""
+Market data `md` with a shift of the spot price, the volatility and the discount rate.
+
+The shift of the volatility and the shift of the discount rate are the same for each horizon.
+"""
+struct ShiftedMarketData{M<:AbstractMarketData,S,V,R} <: AbstractMarketData
+    md::M
+    spot_shift::S
+    volatility_shift::V
+    rate_shift::R
+end
+
+"Return the market data `md` with the shifts `spot`, `volatility` and `discount_rate`."
+function shift(md::AbstractMarketData; spot=0, volatility=0, discount_rate=0)
+    return ShiftedMarketData(md, spot, volatility, discount_rate)
+end
+
+spot((; md, spot_shift)::ShiftedMarketData) = spot(md) + spot_shift
+function discount_rate((; md, rate_shift)::ShiftedMarketData, t)
+    return discount_rate(md, t) + rate_shift
+end
+foreign_rate((; md)::ShiftedMarketData, t) = foreign_rate(md, t)
+dividend_yield((; md)::ShiftedMarketData) = dividend_yield(md)
+function volatility((; md, volatility_shift)::ShiftedMarketData, t)
+    return volatility(md, t) + volatility_shift
+end
+short_rate((; md)::ShiftedMarketData) = short_rate(md)
+
 end # module

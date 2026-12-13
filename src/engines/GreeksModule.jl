@@ -2,101 +2,128 @@ module GreeksModule
 
 using ..Engines
 using ..Instruments
-using ..Instruments: with_expiry
 using ..MarketData
-using ..MarketData: AbstractMarketData
-using ..Models: Model
+using ..MarketData: AbstractMarketData, roll, shift
+using ..Models: Model, LognormalModel, log_variance
+using Random: Xoshiro
 import ..Engines: greeks
-import ..MarketData: spot, discount_rate, dividend_yield, foreign_rate, volatility,
-                     short_rate
 
-"""
-Market data `md` after the time `elapsed`, with a shift of the spot price, the volatility and
-the discount rate.
-
-A rate and a volatility are the forward values from the time `elapsed` in `md`. The shift of
-a rate or of a volatility is the same for each horizon. A derivative with respect to a shift
-or to `elapsed` is a Greek.
-"""
-struct ShiftedMarketData{M<:AbstractMarketData,S,V,T,R} <: AbstractMarketData
-    md::M
-    spot_shift::S
-    volatility_shift::V
-    elapsed::T
-    rate_shift::R
-end
-
-# Forward rate from the horizon `start` to the horizon `start + t`.
-function forward(rate, start, t)
-    # The engines multiply a rate at the horizon zero by zero. Any finite value is correct.
-    iszero(t) && return rate(start)
-    return (rate(start + t) * (start + t) - rate(start) * start) / t
-end
-
-spot((; md, spot_shift)::ShiftedMarketData) = spot(md) + spot_shift
-
-function volatility((; md, volatility_shift, elapsed)::ShiftedMarketData, t)
-    return √forward(h -> volatility(md, h)^2, elapsed, t) + volatility_shift
-end
-
-function discount_rate((; md, elapsed, rate_shift)::ShiftedMarketData, t)
-    return forward(h -> discount_rate(md, h), elapsed, t) + rate_shift
-end
-
-dividend_yield((; md)::ShiftedMarketData) = dividend_yield(md)
-function foreign_rate((; md, elapsed)::ShiftedMarketData, t)
-    return forward(h -> foreign_rate(md, h), elapsed, t)
-end
-short_rate((; md)::ShiftedMarketData) = short_rate(md)
-
-# The ForwardDiff extension adds the methods for a real point.
 const NO_BACKEND = "Load ForwardDiff.jl before you call `greeks`"
-ad_derivative(_, _) = throw(ArgumentError(NO_BACKEND))
-ad_gradient(_, _) = throw(ArgumentError(NO_BACKEND))
 
-# Spot price shift of the central difference of gamma, as a fraction of the spot price.
-const GAMMA_SHIFT = 0.01
+"Return the derivative of `f` at `x` with the method of the ForwardDiff extension."
+ad_derivative(f, x) = throw(ArgumentError(NO_BACKEND))
 
-# Each price reads the same random numbers. Thus the difference of two prices has no noise
-# from different draws.
+"Return the gradient of `f` at `x` with the method of the ForwardDiff extension."
+ad_gradient(f, x) = throw(ArgumentError(NO_BACKEND))
+
+"""
+Spot price shift of the central difference of gamma, as a fraction of `s σ √t`.
+
+`s` is the spot price, `σ` is the volatility and `t` is the time to expiration. `s σ √t` is
+approximately the standard deviation of the spot price at the expiry. Thus the relative bias
+of gamma does not increase when the time to expiration decreases.
+"""
+const GAMMA_SHIFT = 0.05
+
+"Return a copy of `engine` that gives each price the same random numbers."
 function same_draws((; num_paths, num_steps, rng)::MonteCarloEngine)
     return MonteCarloEngine(num_paths, num_steps, copy(rng))
 end
 same_draws(engine::PricingEngine) = engine
 
-# Price after the time `dt`, with the shifts of the spot price, the volatility and the
-# discount rate.
-function shifted_price(engine, option, model, md, (ds, dσ, dt, dr))
-    return price(same_draws(engine), with_expiry(option, option.t - dt), model,
-                 ShiftedMarketData(md, ds, dσ, dt, dr))
+"""
+Return `engine` with a random number generator that `copy` accepts.
+
+If `copy` does not accept the generator of `engine`, for example `RandomDevice`, one number
+from that generator seeds a new `Xoshiro` generator.
+"""
+function with_copyable_rng(engine::MonteCarloEngine)
+    (; num_paths, num_steps, rng) = engine
+    applicable(copy, rng) && return engine
+    return MonteCarloEngine(num_paths, num_steps, Xoshiro(rand(rng, UInt64)))
+end
+with_copyable_rng(engine::PricingEngine) = engine
+
+"""
+Price of `option` as a function of the shifts of the market data `md`.
+
+`V()` returns the price. `V((ds, dσ, dt, dr))` returns the price after the time `dt`, with
+the shifts `ds`, `dσ` and `dr` of the spot price, the volatility and the discount rate. Each
+call uses the same random numbers. A Greek is a derivative of `V` at zero shifts.
+"""
+struct PriceFunction{E<:PricingEngine,O<:Option,M<:Model,D<:AbstractMarketData}
+    engine::E
+    option::O
+    model::M
+    md::D
 end
 
-# Gradient of the price with respect to the spot price, the volatility, the time that
-# passes and the discount rate.
-function price_gradient(engine, option, model, md)
-    return ad_gradient(x -> shifted_price(engine, option, model, md, x), zeros(4))
+(V::PriceFunction)() = price(same_draws(V.engine), V.option, V.model, V.md)
+
+function (V::PriceFunction)((ds, dσ, dt, dr))
+    (; engine, option, model, md) = V
+    return price(same_draws(engine), roll(option, dt), model,
+                 shift(roll(md, dt); spot=ds, volatility=dσ, discount_rate=dr))
 end
 
-function spot_delta(engine, option, model, md, ds)
-    return ad_derivative(x -> shifted_price(engine, option, model, md, (x, 0, 0, 0)), ds)
+"Return delta, vega, theta and rho: the gradient of `V` at zero shifts."
+function first_order_greeks(V::PriceFunction)
+    delta, vega, theta, rho = ad_gradient(V, zeros(4))
+    return (; delta, vega, theta, rho)
 end
 
-function spot_gamma(engine::AnalyticEngine, option, model, md)
-    return ad_derivative(ds -> spot_delta(engine, option, model, md, ds), zero(spot(md)))
+"Return delta, with the spot price shift `ds`."
+spot_delta(V::PriceFunction, ds) = ad_derivative(x -> V((x, 0, 0, 0)), ds)
+
+"Shape of the price of an engine as a function of the spot price."
+abstract type Smoothness end
+
+"The price has a second derivative with respect to the spot price."
+struct Smooth <: Smoothness end
+
+"The price is a piecewise linear function of the spot price. Its second derivative is zero."
+struct PiecewiseLinear <: Smoothness end
+
+"""
+Return the `Smoothness` of the price of `engine` as a function of the spot price.
+
+The default is `PiecewiseLinear()`. A central difference of delta gives gamma for each
+price. Automatic differentiation of delta gives gamma only for a smooth price.
+"""
+smoothness(::PricingEngine) = PiecewiseLinear()
+smoothness(::AnalyticEngine) = Smooth()
+# TODO(#87): give `FiniteDifferenceEngine` a `greeks` method that reads delta, gamma and
+# theta from the grid, as the tree reads them from its nodes. Automatic differentiation
+# then gives only vega and rho.
+
+"Return gamma with the method for the smoothness of the price of the engine."
+spot_gamma(V::PriceFunction) = spot_gamma(smoothness(V.engine), V)
+
+"Return gamma, by automatic differentiation of delta."
+function spot_gamma(::Smooth, V::PriceFunction)
+    return ad_derivative(ds -> spot_delta(V, ds), zero(spot(V.md)))
 end
 
-# The second derivative of a piecewise linear price is zero, thus gamma is a difference.
-function spot_gamma(engine::PricingEngine, option, model, md)
-    h = GAMMA_SHIFT * spot(md)
-    return (spot_delta(engine, option, model, md, h) -
-            spot_delta(engine, option, model, md, -h)) / 2h
+"Return gamma as a central difference of delta."
+function spot_gamma(::PiecewiseLinear, V::PriceFunction)
+    (; option, md) = V
+    h = GAMMA_SHIFT * spot(md) * √log_variance(md, zero(option.t), option.t)
+    return (spot_delta(V, h) - spot_delta(V, -h)) / 2h
 end
+
+"""
+Return `vega`, or `NaN` if `model` does not read the volatility of the market data.
+
+A `LognormalModel` reads that volatility. The other models, for example `HestonModel`, get
+the volatility from their parameters.
+"""
+market_vega(::Model, vega) = oftype(vega, NaN)
+market_vega(::LognormalModel, vega) = vega
 
 function greeks(engine::PricingEngine, option::Option, model::Model, md::AbstractMarketData)
-    delta, vega, theta, rho = price_gradient(engine, option, model, md)
-    gamma = spot_gamma(engine, option, model, md)
-    value = price(same_draws(engine), option, model, md)
-    return PricingResult(value, delta, gamma, vega, theta, rho)
+    V = PriceFunction(with_copyable_rng(engine), option, model, md)
+    (; delta, vega, theta, rho) = first_order_greeks(V)
+    return PricingResult(V(), delta, spot_gamma(V), market_vega(model, vega), theta, rho)
 end
 
 end # module GreeksModule

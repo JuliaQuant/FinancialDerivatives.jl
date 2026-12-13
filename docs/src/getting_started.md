@@ -38,8 +38,7 @@ julia> price(BinomialEngine(; scheme=JarrowRudd()), american, BlackScholes(), md
 3.3074954524117497
 ```
 
-To get the Greeks, load ForwardDiff.jl and call `greeks` with the arguments of `price`.
-The result holds the price and the Greeks:
+To get the Greeks, load ForwardDiff.jl and call `greeks` with the arguments of `price`. The result holds the price and the Greeks:
 
 ```julia
 julia> using ForwardDiff

@@ -46,8 +46,13 @@ The package is based on the following software design patterns:
 - **Facade**: one module gives the caller a single point of access to many submodules.  After `using FinancialDerivatives`,  
     the caller does not need the names of the submodules.
 - **Decorator**: a wrapper type has the interface of the type that it wraps, and changes some of the results.
-    Here, [`greeks`](@ref) wraps the market data in a type that shifts the spot price, the volatility, the rates and the time.
-    The engines read the wrapper through the same accessors, thus each engine gives its Greeks with no change.
+    Here, [`greeks`](@ref) wraps the market data in two types. `roll` moves the market data forward in time,
+    while `shift` shifts the spot price, the volatility and the discount rate.
+- **Functor**: a callable object holds data and is also a function.
+    Here, `greeks` makes the price a callable object of the shifts of the market data. Each Greek is a derivative of that object function.
+- **Holy trait**: a function returns a type that describes a property of an object, and dispatch on that type selects the method.
+    Here, `smoothness` tells `greeks` if the price of an engine has a second derivative with respect to the spot price.
+    If it has one, automatic differentiation gives gamma. If it does not, gamma is a central difference of delta.
 
 The package also applies the dependency inversion principle to the market data, the models, and the schemes.
 The engines read them only through functions, and do not read their fields.

@@ -2,6 +2,7 @@ module Instruments
 
 using Dates
 using Statistics: mean
+import ..MarketData: roll
 
 export FinancialInstrument
 export Derivative, Forward, Future, Option, Swap, Swaption
@@ -223,23 +224,24 @@ end
 isamerican(o::Option) = o isa AmericanOption
 
 """
-Return an option with the terms of `option` and the time to expiration `t`.
+Return `option` after the time `dt`, with the time to expiration `t - dt`.
 
 The method calls the constructor of the type of `option` with the arguments `k`, `t` and `call`.
 """
-function with_expiry(option::Option, t)
-    (; k) = option
-    return Base.typename(typeof(option)).wrapper(k, t, iscall(option))
+function roll(option::Option, dt)
+    (; k, t) = option
+    return Base.typename(typeof(option)).wrapper(k, t - dt, iscall(option))
 end
 
 """
-Return an [`AsianOption`](@ref) with the terms of `option` and the time to expiration `t`.
+Return the [`AsianOption`](@ref) `option` after the time `dt`.
 
-Each fixing moves by the same time as the expiry. Thus the time from each fixing to the expiry does not change.
+The time to expiration and the time to each fixing decrease by `dt`. Thus the time from each
+fixing to the expiry does not change.
 """
-function with_expiry(option::AsianOption, t)
-    (; k, fixings) = option
-    return AsianOption(k, t, iscall(option), fixings .- (option.t - t))
+function roll(option::AsianOption, dt)
+    (; k, t, fixings) = option
+    return AsianOption(k, t - dt, iscall(option), fixings .- dt)
 end
 
 end # module
