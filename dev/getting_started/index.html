@@ -12,7 +12,19 @@ julia&gt; price(AnalyticEngine(), opt, BlackScholes(), md)
 julia&gt; american = AmericanOption(90.0, 180/365, false)
 
 julia&gt; price(BinomialEngine(; scheme=JarrowRudd()), american, BlackScholes(), md)
-3.3074954524117497</code></pre><p>A model holds its parameters. To get the paths of a model, call <code>simulate</code>. Each column of the result is one path:</p><pre><code class="language-julia hljs">julia&gt; model = Vasicek(; k=1.0, θ=0.05, σ=0.02)
+3.3074954524117497</code></pre><p>To get the Greeks, load ForwardDiff.jl and call <code>greeks</code> with the arguments of <code>price</code>. The result holds the price and the Greeks:</p><pre><code class="language-julia hljs">julia&gt; using ForwardDiff
+
+julia&gt; result = greeks(AnalyticEngine(), opt, BlackScholes(), md)
+PricingResult{Float64}:
+  price = 3.228193652590808
+  delta = -0.23499674426950679
+  gamma = 0.014586463932749608
+  vega  = 21.579974037492583
+  theta = -5.227515365760248
+  rho   = -13.180866450184842
+
+julia&gt; result.delta
+-0.23499674426950679</code></pre><p>A model holds its parameters. To get the paths of a model, call <code>simulate</code>. Each column of the result is one path:</p><pre><code class="language-julia hljs">julia&gt; model = Vasicek(; k=1.0, θ=0.05, σ=0.02)
 
 julia&gt; rates = InterestRateMarketData(; short_rate=0.03)
 
@@ -25,4 +37,4 @@ julia&gt; opt = EuropeanOption(; k=90.0, t0=Date(2024, 11, 25), t1=Date(2024, 12
                             daycount=Business252(:USNYSE))
 
 julia&gt; opt.t  # 4 trading days: the NYSE is closed on Thanksgiving
-0.015873015873015872</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../">« FinancialDerivatives Overview</a><a class="docs-footer-nextpage" href="../api/">API »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 13 December 2026 18:24">Sunday 13 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+0.015873015873015872</code></pre></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../">« FinancialDerivatives Overview</a><a class="docs-footer-nextpage" href="../api/">API »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Monday 14 December 2026 02:53">Monday 14 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
