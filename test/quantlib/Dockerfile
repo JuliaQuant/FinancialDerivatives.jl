@@ -1,4 +1,4 @@
-# Fixed environment for the QuantLib reference values in test/runtests.jl.
+# Fixed environment for the QuantLib reference values in test/greeks.jl.
 # Make each reference value with this image, so that the QuantLib version is always the same.
 #
 # Build, from the repository root:

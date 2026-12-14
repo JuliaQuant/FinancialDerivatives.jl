@@ -7,6 +7,7 @@ export AnalyticEngine, BinomialEngine, MonteCarloEngine, FiniteDifferenceEngine
 export BinomialScheme
 export CoxRossRubinstein, JarrowRudd, LeisenReimer, RendlemanBartterTree, Tian
 export price, simulate
+export PricingResult, greeks
 
 """
 Abstract supertype for the numerical pricing methods: analytic, binomial tree, Monte Carlo, and finite difference.
@@ -155,6 +156,66 @@ The [`MonteCarloEngine`](@ref) also has a method for the path-dependent
 If a combination has no method, `price` throws a `MethodError`.
 """
 function price end
+
+"Price and Greeks of an option."
+struct PricingResult{T<:Real}
+    "Fair value of the option"
+    price::T
+    "Derivative of the price with respect to the spot price"
+    delta::T
+    "Second derivative of the price with respect to the spot price"
+    gamma::T
+    "Derivative of the price with respect to the volatility"
+    vega::T
+    "Derivative of the price with respect to the time that passes"
+    theta::T
+    "Derivative of the price with respect to the discount rate"
+    rho::T
+end
+
+function PricingResult(price::Real, delta::Real, gamma::Real, vega::Real, theta::Real,
+                       rho::Real)
+    return PricingResult(promote(price, delta, gamma, vega, theta, rho)...)
+end
+
+function Base.show(io::IO, ::MIME"text/plain", result::PricingResult)
+    print(io, typeof(result), ":")
+    for name in fieldnames(PricingResult)
+        print(io, "\n  ", rpad(name, 5), " = ", getfield(result, name))
+    end
+end
+
+"""
+    greeks(engine, instrument, model, market_data) -> PricingResult
+
+Compute the price and the Greeks of `instrument` under `model` with `engine` and `market_data`.
+
+`greeks` accepts the arguments that [`price`](@ref) accepts. Load ForwardDiff.jl before you
+call `greeks`. If ForwardDiff.jl is not loaded, `greeks` throws `ArgumentError`.
+
+Each Greek is the derivative with respect to one input:
+
+- Delta and gamma: the spot price.
+- Vega: the volatility of `market_data`. If `model` does not read that volatility, vega is
+  `NaN`.
+- Theta: the time that passes. The time to expiration decreases by the same time.
+- Rho: the discount rate of `market_data`. For an FX option, this rate is the domestic rate.
+
+Clarification of greek units:
+
+- Vega is per 1.00 of volatility, not per 1 %. Divide vega by 100 to get it per 1 %.
+- Rho is per 1.00 of rate, not per 1 %. Divide rho by 100 to get it per 1 %, and by 10 000
+  to get it per basis point.
+- Theta is per year of the day count of `instrument`. For Actual/365 Fixed, divide theta by
+  365 to get it per day. For Business/252, divide theta by 252 to get it per business day.
+  A negative theta means that the price decreases when time passes.
+
+If a rate or a volatility is a function of the horizon, the shift of vega or of rho is the
+same for each horizon. For theta, the forward rates and the forward volatility between two
+dates do not change. If the rates and the volatility are constant, theta is minus the
+derivative with respect to the time to expiration.
+"""
+function greeks end
 
 """
     simulate(engine, model, market_data, t) -> Matrix

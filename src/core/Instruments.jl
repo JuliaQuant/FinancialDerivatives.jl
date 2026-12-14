@@ -2,6 +2,7 @@ module Instruments
 
 using Dates
 using Statistics: mean
+import ..MarketData: roll
 
 export FinancialInstrument
 export Derivative, Forward, Future, Option, Swap, Swaption
@@ -221,5 +222,26 @@ end
 
 "Return `true` if the holder can exercise the `Option` `o` before the expiry"
 isamerican(o::Option) = o isa AmericanOption
+
+"""
+Return `option` after the time `dt`, with the time to expiration `t - dt`.
+
+The method calls the constructor of the type of `option` with the arguments `k`, `t` and `call`.
+"""
+function roll(option::Option, dt)
+    (; k, t) = option
+    return Base.typename(typeof(option)).wrapper(k, t - dt, iscall(option))
+end
+
+"""
+Return the [`AsianOption`](@ref) `option` after the time `dt`.
+
+The time to expiration and the time to each fixing decrease by `dt`. Thus the time from each
+fixing to the expiry does not change.
+"""
+function roll(option::AsianOption, dt)
+    (; k, t, fixings) = option
+    return AsianOption(k, t - dt, iscall(option), fixings .- dt)
+end
 
 end # module

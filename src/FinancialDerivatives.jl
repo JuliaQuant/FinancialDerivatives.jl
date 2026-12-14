@@ -21,6 +21,11 @@ A closed-form formula of one model, for example the Heston model, has one method
 
     simulate(engine, model, market_data, t)
 
+[`greeks`](@ref) returns the price and the Greeks in a [`PricingResult`](@ref). It accepts the arguments of `price`.
+Load ForwardDiff.jl before you call `greeks`:
+
+    greeks(engine, instrument, model, market_data)
+
 # Design patterns
 
 The package is based on the following software design patterns:
@@ -40,6 +45,14 @@ The package is based on the following software design patterns:
     Unlike the classic Template method, the types supply the steps through multiple dispatch, not through inheritance.
 - **Facade**: one module gives the caller a single point of access to many submodules.  After `using FinancialDerivatives`,  
     the caller does not need the names of the submodules.
+- **Decorator**: a wrapper type has the interface of the type that it wraps, and changes some of the results.
+    Here, [`greeks`](@ref) wraps the market data in two types. `roll` moves the market data forward in time,
+    while `shift` shifts the spot price, the volatility and the discount rate.
+- **Functor**: a callable object holds data and is also a function.
+    Here, `greeks` makes the price a callable object of the shifts of the market data. Each Greek is a derivative of that object function.
+- **Holy trait**: a function returns a type that describes a property of an object, and dispatch on that type selects the method.
+    Here, `smoothness` tells `greeks` if the price of an engine has a second derivative with respect to the spot price.
+    If it has one, automatic differentiation gives gamma. If it does not, gamma is a central difference of delta.
 
 The package also applies the dependency inversion principle to the market data, the models, and the schemes.
 The engines read them only through functions, and do not read their fields.
@@ -47,19 +60,8 @@ For example, the engines read the market data through the accessors, such as [`s
 If a new type implements those functions, the engines accept the new type.
 The instruments are different: the engines read the fields `k` and `t` of an option.
 A new option type must have those fields, and must have [`payoff`](@ref) and [`isamerican`](@ref) methods.
+For theta, `greeks` also calls the constructor of the option type with the arguments `k`, `t` and `call`.
 
-# Examples
-
-These calls compute the value of the same option with three different algorithms.
-
-```julia
-option = AmericanOption(90.0, 0.5, false)
-md = EquityMarketData(; spot_price=100.0, risk_free_rate=0.05, dividend_yield=0.0, volatility=0.3)
-
-price(BinomialEngine(; scheme=CoxRossRubinstein()), option, BlackScholes(), md)
-price(BinomialEngine(; scheme=JarrowRudd()), option, BlackScholes(), md)
-price(MonteCarloEngine(), option, BlackScholes(), md)
-```
 """
 module FinancialDerivatives
 
