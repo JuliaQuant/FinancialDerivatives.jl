@@ -2,7 +2,7 @@ module Payoffs
 
 export Payoff, BinaryPayoff
 export VanillaPayoff, CashOrNothingPayoff, AssetOrNothingPayoff
-export CappedPayoff, FloatingStrikePayoff
+export CappedPayoff, CustomPayoff, FloatingStrikePayoff
 export iscall, isput
 
 """
@@ -12,13 +12,15 @@ A payoff is a function of the price of the underlying so for a call `VanillaPayo
 returns `10.0`. The option object uses the payoff to compute the price. For example, an
 [`AsianOption`](@ref FinancialDerivatives.Instruments.AsianOption) uses a mean.
 
+For a payoff from a function, use [`CustomPayoff`](@ref).
+
 To add a payoff, define a subtype with the field `k` and a method `(p::MyPayoff)(x)`. If the
 payoff has a jump, define a subtype of [`BinaryPayoff`](@ref) instead. The binomial tree and
 the least-squares Monte Carlo method read `k`, thus `k` must be a price of the underlying.
 These functions also use the payoff:
 
 - [`expected_payoff`](@ref FinancialDerivatives.AnalyticModule.expected_payoff): the
-  closed-form method calls it. It has no default.
+  closed-form method calls it. The default is a numerical integration of the payoff.
 - [`iscall`](@ref) and [`isput`](@ref): they read the field `call`. The engines do not call them.
 """
 abstract type Payoff end
@@ -128,6 +130,29 @@ struct CappedPayoff{KT<:Real,CT<:Real} <: Payoff
 end
 
 ((; k, cap, call)::CappedPayoff)(x) = min(intrinsic(x, k, call), cap)
+
+"""
+    CustomPayoff(f, k)
+
+Payoff from the function `f` of the price of the underlying.
+
+`CustomPayoff(x -> abs(x - 90.0), 90.0)` is the payoff of a straddle. `f` gets one price.
+For an [`AsianOption`](@ref FinancialDerivatives.Instruments.AsianOption), that price is the
+mean of the prices at the fixings.
+"""
+struct CustomPayoff{F,KT<:Real} <: Payoff
+    "Function that returns the amount for the price of the underlying"
+    f::F
+    "Positive price of the underlying at which the amount changes, for example the strike"
+    k::KT
+
+    function CustomPayoff(f::F, k::KT) where {F,KT<:Real}
+        k > 0 || throw(ArgumentError("The price `k` must be positive, got $k"))
+        return new{F,KT}(f, k)
+    end
+end
+
+((; f)::CustomPayoff)(x) = f(x)
 
 """
 Payoff with a strike that the option reads from the path of the underlying.

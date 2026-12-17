@@ -70,6 +70,32 @@ end
           price(tree, american, BlackScholes(), md) rtol = 0.04
 end
 
+@testset "Custom payoff" begin
+    # The jump is at 90 and `k` is 100, thus the integration does not know the jump.
+    custom = CustomPayoff(x -> x > 90 ? 10.0 : 0.0, 100.0)
+    binary = CashOrNothingPayoff(90.0, 10.0, true)
+    result = greeks(AnalyticEngine(), EuropeanOption(custom, t), BlackScholes(), md)
+    exact = greeks(AnalyticEngine(), EuropeanOption(binary, t), BlackScholes(), md)
+    @test result.price ≈ exact.price rtol = 1e-9
+    @test result.delta ≈ exact.delta rtol = 1e-9
+    @test result.gamma ≈ exact.gamma rtol = 1e-9
+    @test result.vega ≈ exact.vega rtol = 1e-9
+    @test result.theta ≈ exact.theta rtol = 1e-9
+    @test result.rho ≈ exact.rho rtol = 1e-9
+
+    # The first fixing is one day after the start, thus theta cannot use a time step.
+    fixings = [1; 30:30:180] ./ 365
+    simulated = greeks(MonteCarloEngine(; num_paths=200_000, rng=Xoshiro(59)),
+                       AsianOption(custom, t, fixings), BlackScholes(), md)
+    smooth = greeks(MonteCarloEngine(; num_paths=200_000, rng=Xoshiro(59)),
+                    AsianOption(binary, t, fixings), BlackScholes(), md)
+    @test simulated.price ≈ smooth.price
+    @test simulated.delta ≈ smooth.delta rtol = 0.015
+    @test simulated.gamma ≈ smooth.gamma rtol = 0.09
+    @test simulated.vega ≈ smooth.vega rtol = 0.04
+    @test simulated.theta ≈ smooth.theta rtol = 0.19
+end
+
 @testset "Average-strike Asian option" begin
     # The last fixing is 30 days before the expiry.
     option = AsianOption(FloatingStrikePayoff(true), t, (30:30:150) ./ 365)
