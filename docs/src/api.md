@@ -20,6 +20,7 @@ Payoff
 VanillaPayoff
 CappedPayoff
 FloatingStrikePayoff
+CustomPayoff
 BinaryPayoff
 CashOrNothingPayoff
 AssetOrNothingPayoff

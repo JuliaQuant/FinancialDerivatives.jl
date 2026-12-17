@@ -71,8 +71,25 @@ julia> price(AnalyticEngine(), digital, BlackScholes(), md)
 julia> average_strike = AsianOption(FloatingStrikePayoff(true), 180/365, (30:30:180) ./ 365)
 ```
 
-To add a payoff, define a subtype of `Payoff`. The binomial tree and the Monte Carlo engine
-then accept it:
+For a payoff that is not in the package, give a function to a [`CustomPayoff`](@ref). The
+second argument is the price at which the payoff changes, for example the strike:
+
+```julia
+julia> straddle = CustomPayoff(x -> abs(x - 90.0), 90.0)
+
+julia> price(AnalyticEngine(), EuropeanOption(straddle, 180/365), BlackScholes(), md)
+18.64842915267981
+
+julia> price(BinomialEngine(), AmericanOption(straddle, 180/365), BlackScholes(), md)
+18.710169473920942
+```
+
+The function can have a jump. `AnalyticEngine` integrates the payoff numerically. The
+function gets one price, or the mean of the fixings for an `AsianOption`. It does not get
+the full path.
+
+To add a payoff with a name and its own fields, define a subtype of `Payoff`. The analytic
+engine, the binomial tree and the Monte Carlo engine then accept it:
 
 ```julia
 julia> struct Straddle <: Payoff

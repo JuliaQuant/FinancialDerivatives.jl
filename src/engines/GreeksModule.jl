@@ -4,8 +4,8 @@ using ..Engines
 using ..Instruments
 using ..MarketData
 using ..MarketData: AbstractMarketData, roll, shift
-using ..Models: Model, LognormalModel, log_variance
-using ..Payoffs: BinaryPayoff, Payoff, SmoothedPayoff, has_one_kink, smoothed
+using ..Models: Model, LognormalModel, growth_rate, log_variance
+using ..Payoffs: BinaryPayoff, CustomPayoff, Payoff, SmoothedPayoff, has_one_kink, smoothed
 using Random: RandomDevice, Xoshiro
 import ..Engines: greeks
 
@@ -97,7 +97,7 @@ struct Rough <: Smoothness end
 
 "Return the `Smoothness` of `payoff` as a function of the price of the underlying."
 smoothness(::Payoff) = Kinked()
-smoothness(::BinaryPayoff) = Rough()
+smoothness(::Union{BinaryPayoff,CustomPayoff}) = Rough()
 smoothness(::SmoothedPayoff) = Smooth()
 
 """
@@ -157,15 +157,29 @@ function first_order_greeks(::Rough, V::PriceFunction)
     deviation = √log_variance(md, zero(t), t)
     ds = ROUGH_SHIFT * spot(md) * deviation
     dσ = ROUGH_SHIFT * volatility(md, t)
-    dt = ROUGH_SHIFT * t
     dr = ROUGH_SHIFT * deviation / t
 
     delta = (V((ds, 0, 0, 0)) - V((-ds, 0, 0, 0))) / 2ds
     vega = (V((0, dσ, 0, 0)) - V((0, -dσ, 0, 0))) / 2dσ
     rho = (V((0, 0, 0, dr)) - V((0, 0, 0, -dr))) / 2dr
+    return (; delta, vega, theta=rough_theta(V, delta), rho)
+end
+
+"Return theta as a finite difference of the price."
+function rough_theta(V::PriceFunction, delta)
+    dt = ROUGH_SHIFT * V.option.t
     # The curves of the market data start at the horizon zero, thus `dt` cannot be negative.
-    theta = (4V((0, 0, dt, 0)) - V((0, 0, 2dt, 0)) - 3V()) / 2dt
-    return (; delta, vega, theta, rho)
+    return (4V((0, 0, dt, 0)) - V((0, 0, 2dt, 0)) - 3V()) / 2dt
+end
+
+"Return theta of an [`AsianOption`](@ref) from the Black-Scholes equation."
+function rough_theta(V::PriceFunction{<:PricingEngine,<:AsianOption}, delta)
+    (; option, model, md) = V
+    now = zero(option.t)
+    s = spot(md)
+    diffusion = (volatility(md, now) * s)^2 * spot_gamma(Rough(), V) / 2
+    return discount_rate(md, now) * V() - growth_rate(model, md, now) * s * delta -
+           diffusion
 end
 
 # TODO(#87): give `FiniteDifferenceEngine` a `greeks` method that reads delta, gamma and
