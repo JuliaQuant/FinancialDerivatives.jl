@@ -2,7 +2,9 @@ module Instruments
 
 using Dates
 using Statistics: mean
+using ..Payoffs
 import ..MarketData: roll
+import ..Payoffs: iscall, isput, smoothed
 
 export FinancialInstrument
 export Derivative, Forward, Future, Option, Swap, Swaption
@@ -10,7 +12,7 @@ export EuropeanOption, AmericanOption, AsianOption, FXOption
 export DayCount, Actual365Fixed, Business252
 export iscall, isput, isamerican, payoff
 
-"Abstract supertype for all financial instruments. Subtypes define contract terms only (strike, expiry, call/put). Market observables belong in an [`AbstractMarketData`](@ref FinancialDerivatives.MarketData.AbstractMarketData) subtype."
+"Abstract supertype for all financial instruments. Subtypes define contract terms only (payoff, expiry). Market observables belong in an [`AbstractMarketData`](@ref FinancialDerivatives.MarketData.AbstractMarketData) subtype."
 abstract type FinancialInstrument end
 
 """
@@ -37,7 +39,7 @@ abstract type Option <: Derivative end
 isput(o::Option) = !iscall(o)
 
 "Return `true` if the `Option` `o` is a call option"
-iscall(o::Option) = o.call
+iscall(o::Option) = iscall(o.payoff)
 
 """
 Abstract type for [swap](https://en.wikipedia.org/wiki/Swap_(finance)).
@@ -103,47 +105,60 @@ end
 """
 [American option](https://en.wikipedia.org/wiki/Option_style#American_and_European_options).
 
+`AmericanOption(k, t, call)` has a [`VanillaPayoff`](@ref).
+
 # Arguments
-- `k`: strike price
+- `payoff`: [`Payoff`](@ref) of the price of the underlying at exercise
 - `t`: time to expiration
-- `call`: `true` if call, `false` if put
 """
-struct AmericanOption{KT<:Real,TT<:Real} <: Option
-    k::KT
+struct AmericanOption{P<:Payoff,TT<:Real} <: Option
+    payoff::P
     t::TT
-    call::Bool
 end
 
+AmericanOption(k::Real, t::Real, call::Bool) = AmericanOption(VanillaPayoff(k, call), t)
+
 "Construct [`AmericanOption`](@ref) with issue `t0` and expiry `t1` `Date`s. The day count `daycount` converts the two dates to the time `t`."
-function AmericanOption(; k::Real, t0::Date, t1::Date, call::Bool,
+function AmericanOption(payoff::Payoff; t0::Date, t1::Date,
                         daycount::DayCount=Actual365Fixed())
-    t = time_to_expiration(t0, t1, daycount)
-    return AmericanOption(k, t, call)
+    return AmericanOption(payoff, time_to_expiration(t0, t1, daycount))
+end
+function AmericanOption(; k::Real, call::Bool, dates...)
+    return AmericanOption(VanillaPayoff(k, call); dates...)
 end
 
 """
 [Asian option](https://en.wikipedia.org/wiki/Option_style#Asian_option).
 
+The type of the payoff selects the use of the arithmetic mean of the prices at the fixings:
+
+- Average-price option: the mean is the price in the payoff.
+  `AsianOption(k, t, call, fixings)` has a [`VanillaPayoff`](@ref).
+- Average-strike option: the mean is the strike in a [`FloatingStrikePayoff`](@ref). The
+  price in the payoff is the price at the expiry.
+
 # Arguments
-- `k`: strike price
+- `payoff`: [`Payoff`](@ref) of the option
 - `t`: time to expiration
-- `call`: `true` if call, `false` if put
 - `fixings`: increasing times, after zero and not after `t`, at which the price of the underlying goes into the mean
 """
-struct AsianOption{KT<:Real,TT<:Real,FT<:AbstractVector{<:Real}} <: Option
-    k::KT
+struct AsianOption{P<:Payoff,TT<:Real,FT<:AbstractVector{<:Real}} <: Option
+    payoff::P
     t::TT
-    call::Bool
     fixings::FT
 
-    function AsianOption(k::KT, t::TT, call::Bool,
-                         fixings::FT) where {KT<:Real,TT<:Real,FT<:AbstractVector{<:Real}}
+    function AsianOption(payoff::P, t::TT,
+                         fixings::FT) where {P<:Payoff,TT<:Real,FT<:AbstractVector{<:Real}}
         valid = !isempty(fixings) && issorted(fixings) && allunique(fixings) &&
                 0 < first(fixings) && last(fixings) <= t
         valid || throw(ArgumentError("The fixings must increase, and each fixing must be " *
                                      "after zero and not after the expiry $t"))
-        return new{KT,TT,FT}(k, t, call, fixings)
+        return new{P,TT,FT}(payoff, t, fixings)
     end
+end
+
+function AsianOption(k::Real, t::Real, call::Bool, fixings::AbstractVector{<:Real})
+    return AsianOption(VanillaPayoff(k, call), t, fixings)
 end
 
 """
@@ -151,73 +166,90 @@ Construct [`AsianOption`](@ref) with issue `t0` and expiry `t1` `Date`s, and the
 
 By default, the fixing dates are all the days from the day after `t0` to `t1`.
 """
-function AsianOption(; k::Real, t0::Date, t1::Date, call::Bool,
+function AsianOption(payoff::Payoff; t0::Date, t1::Date,
                      daycount::DayCount=Actual365Fixed(),
                      fixing_dates=(t0 + Day(1)):Day(1):t1)
     t = time_to_expiration(t0, t1, daycount)
     fixings = [time_to_expiration(t0, d, daycount) for d in fixing_dates]
-    return AsianOption(k, t, call, fixings)
+    return AsianOption(payoff, t, fixings)
 end
+AsianOption(; k::Real, call::Bool, dates...) = AsianOption(VanillaPayoff(k, call); dates...)
 
 """
 [European option](https://en.wikipedia.org/wiki/Option_style#American_and_European_options).
 
+`EuropeanOption(k, t, call)` has a [`VanillaPayoff`](@ref).
+
 # Arguments
-- `k`: strike price
+- `payoff`: [`Payoff`](@ref) of the price of the underlying at exercise
 - `t`: time to expiration
-- `call`: `true` if call, `false` if put
 """
-struct EuropeanOption{KT<:Real,TT<:Real} <: Option
-    k::KT
+struct EuropeanOption{P<:Payoff,TT<:Real} <: Option
+    payoff::P
     t::TT
-    call::Bool
 end
 
+EuropeanOption(k::Real, t::Real, call::Bool) = EuropeanOption(VanillaPayoff(k, call), t)
+
 "Construct [`EuropeanOption`](@ref) with issue `t0` and expiry `t1` `Date`s. The day count `daycount` converts the two dates to the time `t`."
-function EuropeanOption(; k::Real, t0::Date, t1::Date, call::Bool,
+function EuropeanOption(payoff::Payoff; t0::Date, t1::Date,
                         daycount::DayCount=Actual365Fixed())
-    t = time_to_expiration(t0, t1, daycount)
-    return EuropeanOption(k, t, call)
+    return EuropeanOption(payoff, time_to_expiration(t0, t1, daycount))
+end
+function EuropeanOption(; k::Real, call::Bool, dates...)
+    return EuropeanOption(VanillaPayoff(k, call); dates...)
 end
 
 """
 [Foreign exchange option](https://en.wikipedia.org/wiki/Foreign_exchange_option).
 
+`FXOption(k, t, call)` has a [`VanillaPayoff`](@ref).
+
 # Arguments
-- `k`: strike price
+- `payoff`: [`Payoff`](@ref) of the price of the underlying at exercise
 - `t`: time to expiration
-- `call`: `true` if call, `false` if put
 """
-struct FXOption{KT<:Real,TT<:Real} <: Option
-    k::KT
+struct FXOption{P<:Payoff,TT<:Real} <: Option
+    payoff::P
     t::TT
-    call::Bool
 end
 
+FXOption(k::Real, t::Real, call::Bool) = FXOption(VanillaPayoff(k, call), t)
+
 "Construct [`FXOption`](@ref) with issue `t0` and expiry `t1` `Date`s. The day count `daycount` converts the two dates to the time `t`."
-function FXOption(; k::Real, t0::Date, t1::Date, call::Bool,
-                  daycount::DayCount=Actual365Fixed())
-    t = time_to_expiration(t0, t1, daycount)
-    return FXOption(k, t, call)
+function FXOption(payoff::Payoff; t0::Date, t1::Date, daycount::DayCount=Actual365Fixed())
+    return FXOption(payoff, time_to_expiration(t0, t1, daycount))
 end
+FXOption(; k::Real, call::Bool, dates...) = FXOption(VanillaPayoff(k, call); dates...)
 
 """
 Return the amount that `option` pays at exercise for the price `s` of the underlying.
 """
-function payoff(option::Union{EuropeanOption,AmericanOption,FXOption}, s)
-    (; k) = option
-    return iscall(option) ? max(s - k, 0) : max(k - s, 0)
+payoff(option::Union{EuropeanOption,AmericanOption,FXOption}, s) = option.payoff(s)
+
+"""
+Return the amount that `option` pays at the expiry for the prices `path` of the underlying.
+
+`path` holds the price at each time of [`observation_times`](@ref FinancialDerivatives.Instruments.observation_times).
+"""
+payoff(option::AsianOption, path::AbstractVector) = option.payoff(mean(path))
+
+function payoff(option::AsianOption{<:FloatingStrikePayoff}, path::AbstractVector)
+    strike = mean(@view path[1:length(option.fixings)])
+    return option.payoff(last(path), strike)
 end
 
 """
-Return the amount that `option` pays at the expiry for the prices `path` of the underlying at the fixings.
+Return the times at which the payoff of `option` reads the price of the underlying.
 
-The payoff uses the arithmetic mean of `path`.
+The times are the fixings. If the payoff is a [`FloatingStrikePayoff`](@ref), the last time
+is the expiry.
 """
-function payoff(option::AsianOption, path::AbstractVector)
-    (; k) = option
-    a = mean(path)
-    return iscall(option) ? max(a - k, 0) : max(k - a, 0)
+observation_times(option::AsianOption) = option.fixings
+
+function observation_times((; t, fixings)::AsianOption{<:FloatingStrikePayoff})
+    # A last step of almost zero time gives derivatives that are not finite.
+    return last(fixings) ≈ t ? collect(fixings) : [fixings; t]
 end
 
 "Return `true` if the holder can exercise the `Option` `o` before the expiry"
@@ -226,11 +258,10 @@ isamerican(o::Option) = o isa AmericanOption
 """
 Return `option` after the time `dt`, with the time to expiration `t - dt`.
 
-The method calls the constructor of the type of `option` with the arguments `k`, `t` and `call`.
+The method calls the constructor of the type of `option` with the arguments `payoff` and `t`.
 """
 function roll(option::Option, dt)
-    (; k, t) = option
-    return Base.typename(typeof(option)).wrapper(k, t - dt, iscall(option))
+    return Base.typename(typeof(option)).wrapper(option.payoff, option.t - dt)
 end
 
 """
@@ -240,8 +271,16 @@ The time to expiration and the time to each fixing decrease by `dt`. Thus the ti
 fixing to the expiry does not change.
 """
 function roll(option::AsianOption, dt)
-    (; k, t, fixings) = option
-    return AsianOption(k, t - dt, iscall(option), fixings .- dt)
+    return AsianOption(option.payoff, option.t - dt, option.fixings .- dt)
+end
+
+"Return `option` with a ramp of the half-width `w` in the place of each jump of its payoff."
+function smoothed(option::Option, w)
+    return Base.typename(typeof(option)).wrapper(smoothed(option.payoff, w), option.t)
+end
+
+function smoothed(option::AsianOption, w)
+    return AsianOption(smoothed(option.payoff, w), option.t, option.fixings)
 end
 
 end # module

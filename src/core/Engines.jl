@@ -214,6 +214,13 @@ If a rate or a volatility is a function of the horizon, the shift of vega or of 
 same for each horizon. For theta, the forward rates and the forward volatility between two
 dates do not change. If the rates and the volatility are constant, theta is minus the
 derivative with respect to the time to expiration.
+
+If a payoff has a jump or a cap, some Greeks come from a different method:
+
+- For a European or an Asian option, the [`MonteCarloEngine`](@ref) uses a ramp in the place
+  of a jump. The price does not use the ramp.
+- For an American option, the Greeks are finite differences of the price. If the spot price is
+  near the cap or the jump, gamma and theta are not accurate.
 """
 function greeks end
 

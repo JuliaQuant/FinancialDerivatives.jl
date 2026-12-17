@@ -1,11 +1,14 @@
 module MonteCarloModule
 
+using LinearAlgebra: ColumnNorm, qr
 using Random: AbstractRNG
 using Statistics: mean
 using ..Engines
 using ..Instruments
 using ..MarketData
+using ..Instruments: observation_times
 using ..Models: OneFactorModel, LognormalModel, initial_state, transition
+using ..Payoffs: has_one_kink
 import ..Engines: price, simulate
 
 # The shocks come from this one function, so that a package extension can add a
@@ -50,7 +53,8 @@ payoffs at the expiry. The step of a lognormal model is exact. Thus the method g
 expiry in one step, and does not use `num_steps`.
 
 If `isamerican` is `true`, the method is the least-squares Monte Carlo method. At each time
-step, a regression on the paths that are in the money estimates the continuation value. If
+step, a regression on the paths that are in the money estimates the continuation value. The
+functions of the regression are a cubic polynomial and, if the payoff has a cap, the payoff. If
 the exercise value of a path is more than that estimate, the holder exercises the option on
 that path.
 
@@ -76,8 +80,8 @@ end
 Price an [`AsianOption`](@ref) under a [`LognormalModel`](@ref) with Monte Carlo simulation.
 
 The value is the mean of the discounted payoffs of the simulated paths. The method
-simulates each path only at the fixings of the option. The step of a lognormal model is
-exact, thus the method does not use `num_steps`.
+simulates each path only at the times that the payoff reads. The step of a lognormal model
+is exact, thus the method does not use `num_steps`.
 
 # References
 - Kemna, A. G. Z., and Vorst, A. C. F. (1990). A pricing method for options based on
@@ -86,8 +90,8 @@ exact, thus the method does not use `num_steps`.
 """
 function price(engine::MonteCarloEngine, option::AsianOption, model::LognormalModel,
                md::AbstractMarketData)
-    (; t, fixings) = option
-    paths = simulate(engine, model, md, [zero(t); fixings])
+    (; t) = option
+    paths = simulate(engine, model, md, [zero(t); observation_times(option)])
     prices = @view(paths[2:end, :])
     # Inference gives up on a `mean` inside a `mean`, and the price then infers as `Any`.
     # The generator avoids the nested reduction.
@@ -96,8 +100,9 @@ function price(engine::MonteCarloEngine, option::AsianOption, model::LognormalMo
 end
 
 function least_squares_price(engine, option, model, md)
-    (; k, t) = option
+    (; t) = option
     (; num_steps) = engine
+    (; k) = option.payoff
     times = time_grid(t, num_steps)
     discounts = [discount_factor(md, times[n], times[n + 1]) for n in 1:num_steps]
     paths = simulate(engine, model, md, t)
@@ -112,7 +117,13 @@ function least_squares_price(engine, option, model, md)
 
         # A cubic polynomial in the moneyness estimates the continuation value.
         basis = [(paths[n, p] / k)^j for p in in_the_money, j in 0:3]
-        continuation = basis * (basis \ cash[in_the_money])
+        if !has_one_kink(option.payoff)
+            # A polynomial does not follow the kink at a cap, and the holder then exercises
+            # the option at the wrong times.
+            basis = [basis exercise[in_the_money] ./ k]
+        end
+        # The pivots accept a payoff that is a polynomial on these paths.
+        continuation = basis * (qr(basis, ColumnNorm()) \ cash[in_the_money])
         for (i, p) in enumerate(in_the_money)
             exercise[p] > continuation[i] && (cash[p] = exercise[p])
         end

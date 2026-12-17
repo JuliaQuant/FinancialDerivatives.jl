@@ -5,6 +5,7 @@ using ..Instruments
 using ..MarketData
 using ..MarketData: AbstractMarketData, roll, shift
 using ..Models: Model, LognormalModel, log_variance
+using ..Payoffs: BinaryPayoff, Payoff, SmoothedPayoff, has_one_kink, smoothed
 using Random: RandomDevice, Xoshiro
 import ..Engines: greeks
 
@@ -24,6 +25,21 @@ approximately the standard deviation of the spot price at the expiry. Thus the r
 of gamma does not increase when the time to expiration decreases.
 """
 const GAMMA_SHIFT = 0.05
+
+"""
+Half-width of the ramp in the place of a jump of the payoff, as a fraction of `σ √t`.
+
+A wide ramp increases the bias of the Greeks, and a narrow ramp increases their noise.
+"""
+const RAMP_WIDTH = 0.5
+
+"""
+Shift of the finite differences of a rough price, as a fraction of `σ √t`.
+
+A large shift increases the bias of the Greeks. With a small shift, the jumps are more than
+the change of the price.
+"""
+const ROUGH_SHIFT = 0.1
 
 "Return a copy of `engine` that gives each price the same random numbers."
 function same_draws((; num_paths, num_steps, rng)::MonteCarloEngine)
@@ -64,38 +80,100 @@ function (V::PriceFunction)((ds, dσ, dt, dr))
                  shift(roll(md, dt); spot=ds, volatility=dσ, discount_rate=dr))
 end
 
+"Return delta, with the spot price shift `ds`."
+spot_delta(V::PriceFunction, ds) = ad_derivative(x -> V((x, 0, 0, 0)), ds)
+
+"Shape of a price as a function of the shifts of the market data."
+abstract type Smoothness end
+
+"The price has a second derivative. Automatic differentiation gives each Greek."
+struct Smooth <: Smoothness end
+
+"The price has kinks. Automatic differentiation gives each Greek, but not gamma."
+struct Kinked <: Smoothness end
+
+"The price has jumps or many kinks. Only finite differences of the price give the Greeks."
+struct Rough <: Smoothness end
+
+"Return the `Smoothness` of `payoff` as a function of the price of the underlying."
+smoothness(::Payoff) = Kinked()
+smoothness(::BinaryPayoff) = Rough()
+smoothness(::SmoothedPayoff) = Smooth()
+
+"""
+Return the `Smoothness` of the price that `V` returns.
+
+A closed-form price is smooth. If the strike is the only kink of the payoff, the price has
+kinks. For the other payoffs, the price is rough with early exercise, because the holder
+exercises the option at the cap or at the jump.
+"""
+smoothness(::PriceFunction{AnalyticEngine}) = Smooth()
+function smoothness((; engine, option)::PriceFunction)
+    has_one_kink(option.payoff) && return Kinked()
+    isamerican(option) && return Rough()
+    return smoothness(engine, option.payoff)
+end
+
+"""
+Return the `Smoothness` of the price of `engine` for a European option with `payoff`.
+
+The price of a simulation has the smoothness of the payoff. In a tree, a shift of the market
+data moves the nodes. If a node crosses a kink of the payoff, the price is rough. The last
+nodes of a Leisen-Reimer tree do not cross the strike, thus a jump at the strike has no effect.
+"""
+smoothness(::PricingEngine, payoff::Payoff) = smoothness(payoff)
+smoothness(::BinomialEngine, ::Payoff) = Rough()
+smoothness(::BinomialEngine, ::BinaryPayoff) = Kinked()
+
+"""
+Return the `PriceFunction` that gives the Greeks of `V`.
+
+The default is `V`. On a simulated path, the derivative of a payoff with a jump is zero at
+almost each price. Thus the function for a `MonteCarloEngine` has a ramp in the place of the
+jump. With early exercise, a ramp changes the exercise time. Thus an option that `isamerican`
+keeps its payoff.
+"""
+differentiable(V::PriceFunction) = V
+function differentiable(V::PriceFunction{<:MonteCarloEngine})
+    (; engine, option, model, md) = V
+    isamerican(option) && return V
+    w = RAMP_WIDTH * √log_variance(md, zero(option.t), option.t)
+    return PriceFunction(engine, smoothed(option, w), model, md)
+end
+
+"Return delta, vega, theta and rho with the method for the smoothness of the price."
+first_order_greeks(V::PriceFunction) = first_order_greeks(smoothness(V), V)
+
 "Return delta, vega, theta and rho: the gradient of `V` at zero shifts."
-function first_order_greeks(V::PriceFunction)
+function first_order_greeks(::Smoothness, V::PriceFunction)
     delta, vega, theta, rho = ad_gradient(V, zeros(4))
     return (; delta, vega, theta, rho)
 end
 
-"Return delta, with the spot price shift `ds`."
-spot_delta(V::PriceFunction, ds) = ad_derivative(x -> V((x, 0, 0, 0)), ds)
+"Return delta, vega, theta and rho as finite differences of the price."
+function first_order_greeks(::Rough, V::PriceFunction)
+    (; option, md) = V
+    (; t) = option
+    deviation = √log_variance(md, zero(t), t)
+    ds = ROUGH_SHIFT * spot(md) * deviation
+    dσ = ROUGH_SHIFT * volatility(md, t)
+    dt = ROUGH_SHIFT * t
+    dr = ROUGH_SHIFT * deviation / t
 
-"Shape of the price of an engine as a function of the spot price."
-abstract type Smoothness end
+    delta = (V((ds, 0, 0, 0)) - V((-ds, 0, 0, 0))) / 2ds
+    vega = (V((0, dσ, 0, 0)) - V((0, -dσ, 0, 0))) / 2dσ
+    rho = (V((0, 0, 0, dr)) - V((0, 0, 0, -dr))) / 2dr
+    # The curves of the market data start at the horizon zero, thus `dt` cannot be negative.
+    theta = (4V((0, 0, dt, 0)) - V((0, 0, 2dt, 0)) - 3V()) / 2dt
+    return (; delta, vega, theta, rho)
+end
 
-"The price has a second derivative with respect to the spot price."
-struct Smooth <: Smoothness end
-
-"The price is a piecewise linear function of the spot price. Its second derivative is zero."
-struct PiecewiseLinear <: Smoothness end
-
-"""
-Return the `Smoothness` of the price of `engine` as a function of the spot price.
-
-The default is `PiecewiseLinear()`. A central difference of delta gives gamma for each
-price. Automatic differentiation of delta gives gamma only for a smooth price.
-"""
-smoothness(::PricingEngine) = PiecewiseLinear()
-smoothness(::AnalyticEngine) = Smooth()
 # TODO(#87): give `FiniteDifferenceEngine` a `greeks` method that reads delta, gamma and
 # theta from the grid, as the tree reads them from its nodes. Automatic differentiation
 # then gives only vega and rho.
 
-"Return gamma with the method for the smoothness of the price of the engine."
-spot_gamma(V::PriceFunction) = spot_gamma(smoothness(V.engine), V)
+"Return gamma with the method for the smoothness of the price."
+spot_gamma(V::PriceFunction) = spot_gamma(smoothness(V), V)
 
 "Return gamma, by automatic differentiation of delta."
 function spot_gamma(::Smooth, V::PriceFunction)
@@ -103,10 +181,18 @@ function spot_gamma(::Smooth, V::PriceFunction)
 end
 
 "Return gamma as a central difference of delta."
-function spot_gamma(::PiecewiseLinear, V::PriceFunction)
+function spot_gamma(::Kinked, V::PriceFunction)
     (; option, md) = V
     h = GAMMA_SHIFT * spot(md) * √log_variance(md, zero(option.t), option.t)
     return (spot_delta(V, h) - spot_delta(V, -h)) / 2h
+end
+
+"Return gamma as a second difference of the price."
+function spot_gamma(::Rough, V::PriceFunction)
+    (; option, md) = V
+    # A second difference has more noise than a first difference, thus the shift is larger.
+    h = 3ROUGH_SHIFT * spot(md) * √log_variance(md, zero(option.t), option.t)
+    return (V((h, 0, 0, 0)) - 2V() + V((-h, 0, 0, 0))) / h^2
 end
 
 """
@@ -120,8 +206,9 @@ market_vega(::LognormalModel, vega) = vega
 
 function greeks(engine::PricingEngine, option::Option, model::Model, md::AbstractMarketData)
     V = PriceFunction(reproducible(engine), option, model, md)
-    (; delta, vega, theta, rho) = first_order_greeks(V)
-    return PricingResult(V(), delta, spot_gamma(V), market_vega(model, vega), theta, rho)
+    W = differentiable(V)
+    (; delta, vega, theta, rho) = first_order_greeks(W)
+    return PricingResult(V(), delta, spot_gamma(W), market_vega(model, vega), theta, rho)
 end
 
 end # module GreeksModule

@@ -3,6 +3,7 @@ using SafeTestsets
 
 @testset "FinancialDerivatives.jl" begin
     @safetestset "Instruments" include("instruments.jl")
+    @safetestset "Payoffs" include("payoffs.jl")
     @safetestset "Analytic engine" include("analytic.jl")
     @safetestset "Binomial tree" include("binomial_tree.jl")
     @safetestset "Monte Carlo" include("monte_carlo.jl")
