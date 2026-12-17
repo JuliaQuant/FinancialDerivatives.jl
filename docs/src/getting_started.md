@@ -24,7 +24,7 @@ julia> price(AnalyticEngine(), opt, BlackScholes(), md)
 3.228193652590808
 ```
 
-`price` reads the spot price, the rates, and the volatility from the market data. The instrument holds only the terms of the contract: the strike, the expiry, and the type of the option.
+`price` reads the spot price, the rates, and the volatility from the market data. The instrument holds only the terms of the contract: the payoff and the expiry.
 
 The engine selects the numerical method. The model stays the same:
 
@@ -49,12 +49,43 @@ PricingResult{Float64}:
   delta = -0.23499674426950679
   gamma = 0.014586463932749608
   vega  = 21.579974037492583
-  theta = -5.227515365760248
+  theta = -5.227515365760252
   rho   = -13.180866450184842
 
 julia> result.delta
 -0.23499674426950679
 ```
+
+## Payoffs
+
+An option type tells when the holder gets the money. A [`Payoff`](@ref) tells how much.
+`EuropeanOption(90.0, 180/365, false)` is the short form for a [`VanillaPayoff`](@ref). To use a
+different payoff, give it to the option as the first argument:
+
+```julia
+julia> digital = EuropeanOption(CashOrNothingPayoff(90.0, 10.0, true), 180/365)
+
+julia> price(AnalyticEngine(), digital, BlackScholes(), md)
+6.786676674773369
+
+julia> average_strike = AsianOption(FloatingStrikePayoff(true), 180/365, (30:30:180) ./ 365)
+```
+
+To add a payoff, define a subtype of `Payoff`. The binomial tree and the Monte Carlo engine
+then accept it:
+
+```julia
+julia> struct Straddle <: Payoff
+           k::Float64
+       end
+
+julia> (p::Straddle)(x) = abs(x - p.k)
+
+julia> price(BinomialEngine(), EuropeanOption(Straddle(90.0), 180/365), BlackScholes(), md)
+18.647190174732916
+```
+
+## Simulation
 
 A model holds its parameters. To get the paths of a model, call `simulate`.
 Each column of the result is one path:

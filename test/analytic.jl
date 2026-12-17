@@ -16,7 +16,7 @@ fxc = FXOption(90.0, 180 / 365, true)
     @test price(AnalyticEngine(), eu_put, BlackScholes(), eu_md) ≈ 3.34 atol = 0.1
     @test price(AnalyticEngine(), eu_call, BlackScholes(), eu_md) ≈ 15.04 atol = 0.1
     # put-call parity
-    k, t = eu_call.k, eu_call.t
+    k, t = eu_call.payoff.k, eu_call.t
     r, q, S = discount_rate(eu_md, t), dividend_yield(eu_md), spot(eu_md)
     @test price(AnalyticEngine(), eu_call, BlackScholes(), eu_md) + k * exp(-r * t) ≈
           price(AnalyticEngine(), eu_put, BlackScholes(), eu_md) + S * exp(-q * t)

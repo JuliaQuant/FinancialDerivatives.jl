@@ -5,6 +5,7 @@ using QuadGK: quadgk
 using ...Engines
 using ...Instruments
 using ...MarketData
+using ...Payoffs: VanillaPayoff
 import ..Model
 
 @reexport import ...Engines: price
@@ -47,9 +48,10 @@ function φ((; t)::EuropeanOption, (; v, v̄, κ, σ, ρ)::HestonModel,
     return exp(C * v̄ + D * v + im * ω * log(s * exp((r - q) * t)))
 end
 
-function price(::AnalyticEngine, option::EuropeanOption, model::HestonModel,
-               md::AbstractMarketData; N=100)
-    (; k, t) = option
+function price(::AnalyticEngine, option::EuropeanOption{<:VanillaPayoff},
+               model::HestonModel, md::AbstractMarketData; N=100)
+    (; t) = option
+    (; k) = option.payoff
     s, q, r = spot(md), dividend_yield(md), discount_rate(md, t)
     (; σ, κ, v̄) = model
 

@@ -130,7 +130,7 @@ end
     # difference of the Greeks with little noise.
     put_result = greeks(engine, put, BlackScholes(), eu_md)
     @test put_result.price ≈ 1.3668070521900226 rtol = 0.019
-    k, t = call.k, call.t
+    k, t = call.payoff.k, call.t
     r, q, s = discount_rate(eu_md, t), dividend_yield(eu_md), spot(eu_md)
     df, m = exp(-r * t), mean(exp.((r - q) .* fixings))
     @test result.delta - put_result.delta ≈ df * m rtol = 0.001

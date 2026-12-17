@@ -29,7 +29,7 @@ To price a European option, create an `EuropeanOption` and an `EquityMarketData`
 
 ```julia
 julia> eu_put = EuropeanOption(90.0, 180 / 365, false)
-EuropeanOption{Float64, Float64}(90.0, 0.4931506849315068, false)
+EuropeanOption{VanillaPayoff{Float64}, Float64}(VanillaPayoff{Float64}(90.0, false), 0.4931506849315068)
 
 julia> eu_md = EquityMarketData(; spot_price=100.0, risk_free_rate=0.05, dividend_yield=0.01, volatility=0.3)
 EquityMarketData{Float64, Float64, Float64, Float64}(100.0, 0.05, 0.01, 0.3)
