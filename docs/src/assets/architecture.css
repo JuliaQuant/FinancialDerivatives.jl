@@ -1,0 +1,140 @@
+/* The explorer is dark on each theme, as is the hero picture of the same page. */
+.arch {
+  --surface: #0b1018;
+  --raised: #141b27;
+  --line: #263041;
+  --ink: #edf2f8;
+  --muted: #94a1b3;
+  --error: #ff6b6b;
+  --mono: "JuliaMono", "SFMono-Regular", Menlo, Consolas, monospace;
+  position: relative;
+  margin: 1rem 0 2rem;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow: auto;
+}
+/* These four colours stay different with each type of colour blindness on this surface. */
+.arch [data-slot="engine"] { --slot: #0ea5c6; }
+.arch [data-slot="instrument"] { --slot: #8b6cf0; }
+.arch [data-slot="model"] { --slot: #d28e05; }
+.arch [data-slot="market"] { --slot: #e24d8b; }
+
+.arch .arch-code, .arch b { color: inherit; font-family: var(--mono); font-weight: 500; }
+.arch button {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.arch button:hover:not(:disabled) { border-color: var(--muted); }
+.arch :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.arch-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+.arch-space { flex: 1; }
+.arch .arch-verb { font-family: var(--mono); color: var(--muted); }
+.arch .arch-verb[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); }
+
+.arch-call {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 16px 2px;
+  font: 500 15px/1.5 var(--mono);
+}
+.arch-argument b { border-bottom: 3px solid var(--slot, var(--line)); }
+.arch-argument small { display: block; padding-top: 3px; color: var(--muted); font-size: 11px; }
+
+.arch-lanes { position: relative; min-width: 700px; border-top: 1px solid var(--line); }
+.arch-lane { display: flex; align-items: center; border-bottom: 1px solid var(--line); border-left: 3px solid var(--slot); }
+.arch-types {
+  position: relative;
+  z-index: 1;
+  width: 296px;
+  padding: 6px 0 8px 10px;
+}
+.arch-slot { font-weight: 700; }
+.arch-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-top: 4px; }
+.arch-group span { margin-right: 4px; color: var(--muted); font: 11px/1.5 var(--mono); }
+.arch-group .is-declared { border-bottom: 2px solid var(--slot); color: var(--ink); }
+.arch .arch-chip { padding: 2px 8px; border-radius: 11px; font: 11px/1.5 var(--mono); }
+.arch .arch-chip.is-invalid { border-style: dashed; background: none; color: var(--muted); }
+.arch .arch-chip[aria-pressed="true"] {
+  border: 1px solid var(--slot);
+  background: color-mix(in srgb, var(--slot) 32%, var(--surface));
+  color: var(--ink);
+}
+.arch .arch-chip:disabled { opacity: 0.4; cursor: default; }
+
+.arch-graph { position: absolute; inset: 0; width: 100%; height: 100%; }
+.arch-graph text { fill: var(--ink); font: 11px var(--mono); }
+.arch-graph .edge { fill: none; stroke: var(--slot); stroke-width: 1.5; stroke-opacity: 0.45; stroke-dasharray: 1; }
+.arch-graph .pulse { fill: none; stroke: #fff; stroke-width: 2.5; stroke-dasharray: 0.12 2; pointer-events: none; }
+.arch-graph .pill { cursor: pointer; }
+.arch-graph .pill rect { fill: var(--raised); stroke: var(--slot); stroke-opacity: 0.6; }
+.arch-graph .pill circle { fill: var(--slot); }
+.arch-graph .pill:hover rect, .arch-graph .pill.is-focus rect {
+  fill: color-mix(in srgb, var(--slot) 32%, var(--surface));
+  stroke-opacity: 1;
+}
+.arch-graph .is-missing { stroke: var(--error); --slot: var(--error); }
+.arch-graph .is-missing text { stroke: none; fill: var(--error); }
+.arch-graph .is-faint { opacity: 0.15; }
+
+.arch-bottom { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; padding-top: 12px; }
+.arch-result { position: relative; min-height: 290px; }
+.arch-result svg { display: block; width: 100%; max-height: 330px; }
+.arch-result p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+.arch-result text { fill: var(--muted); font-size: 10px; }
+.arch-number { position: absolute; top: 0; left: 0; display: flex; align-items: baseline; gap: 8px; }
+.arch-number span { color: var(--muted); }
+.arch-number b { font: 600 24px/1 system-ui, sans-serif; }
+.arch-result .hit { fill: transparent; }
+.arch-result .axis { stroke: var(--line); }
+.arch-result .strike { stroke: var(--muted); stroke-dasharray: 3 4; stroke-opacity: 0.6; }
+.arch-result .branch { stroke: #3a4760; stroke-dasharray: 1; }
+.arch-result .node { fill: var(--surface); stroke: #3a4760; }
+.arch-result .value { fill: #35c8ea; }
+.arch-result .early { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.arch-result polyline { fill: none; stroke: #4b586e; stroke-width: 1.2; stroke-dasharray: 1; stroke-linejoin: round; }
+.arch-result polyline.pays { stroke: #0ea5c6; stroke-width: 1.5; }
+.arch-result .path circle:not(.hit) { fill: #4b586e; }
+.arch-result .path.pays circle:not(.hit) { fill: #35c8ea; }
+.arch-result .density { fill: #2a3547; transform-box: fill-box; transform-origin: bottom; }
+.arch-result .density.pays { fill: #0ea5c6; }
+
+.arch-error { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-left: 3px solid var(--error); background: var(--raised); }
+.arch-error strong { color: var(--error); }
+.arch-fixes { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.arch-methods { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; }
+.arch-heading { position: sticky; top: 0; display: flex; background: var(--surface); align-items: baseline; justify-content: space-between; border-bottom: 2px solid var(--slot); }
+.arch-heading span { color: var(--muted); }
+.arch .arch-methods a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--muted); }
+.arch .arch-methods a:hover { background: var(--raised); color: var(--ink); }
+.arch .arch-methods a.is-used { background: var(--raised); color: var(--ink); }
+.arch .arch-methods .arch-code { display: block; font-size: 11px; line-height: 1.45; white-space: normal; }
+.arch-methods small { color: var(--muted); font-size: 11px; }
+
+.arch-tip {
+  position: absolute;
+  z-index: 2;
+  max-width: 340px;
+  padding: 4px 8px;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  background: var(--raised);
+  font: 11px/1.4 var(--mono);
+  pointer-events: none;
+}
+.arch-tip[hidden] { display: none; }
+
+@media (max-width: 760px) {
+  .arch-bottom { grid-template-columns: minmax(0, 1fr); }
+}
