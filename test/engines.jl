@@ -30,6 +30,27 @@ fxp = FXOption(90.0, 180 / 365, false)
                 high_dividend) atol = 0.002
 end
 
+@testset "Extreme inputs of the finite-difference grid" begin
+    # The growth is ten standard deviations of the logarithm of the price.
+    call = EuropeanOption(100.0, 1.0, true)
+    low_vol = EquityMarketData(; spot_price=100.0, risk_free_rate=0.1, dividend_yield=0.0,
+                               volatility=0.01)
+    @test price(FiniteDifferenceEngine(; num_nodes=51), call, BlackScholes(), low_vol) ≈
+          price(AnalyticEngine(), call, BlackScholes(), low_vol) rtol = 1e-5
+
+    # With a high variance, the step between two nodes is large.
+    long_call = EuropeanOption(100.0, 5.0, true)
+    high_vol = EquityMarketData(; spot_price=100.0, risk_free_rate=0.03, dividend_yield=0.0,
+                                volatility=2.0)
+    @test price(FiniteDifferenceEngine(), long_call, BlackScholes(), high_vol) ≈
+          price(AnalyticEngine(), long_call, BlackScholes(), high_vol) rtol = 2e-4
+
+    # A call with a strike of zero is the underlying without its dividends.
+    zero_strike = EuropeanOption(0.0, 180 / 365, true)
+    @test price(FiniteDifferenceEngine(), zero_strike, BlackScholes(), eu_md) ≈
+          100exp(-0.01 * 180 / 365) rtol = 1e-6
+end
+
 @testset "Term structure" begin
     # Each curve fails outside the horizons from zero to the expiry.
     t = 2.0
@@ -74,9 +95,6 @@ end
                                volatility=0.01)
     @test_throws ArgumentError price(BinomialEngine(; steps=10), call, BlackScholes(),
                                      low_vol)
-    # With too few nodes for the rate, the values of the grid can oscillate.
-    @test_throws ArgumentError price(FiniteDifferenceEngine(; num_nodes=51), call,
-                                     BlackScholes(), low_vol)
 
     # The total variance of this volatility decreases.
     falling = EquityMarketData(; spot_price=100.0, risk_free_rate=0.05, dividend_yield=0.0,

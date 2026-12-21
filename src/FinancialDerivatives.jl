@@ -3,7 +3,8 @@ Compute the fair value of financial derivatives.
 
 The package has the following object: 
 
-- [`FinancialInstrument`](@ref): features that characterizes the contract, for example the strike and the expiry.
+- [`FinancialInstrument`](@ref): features that characterizes the contract, for example the expiry and the payoff.
+- [`Payoff`](@ref): the amount that an option pays, as a function of the price of the underlying.
 - [`AbstractMarketData`](@ref): the market observables, for example the spot price and the volatility. 
 - [`Models.Model`](@ref): the stochastic dynamics mathematical modelling of the underlying, and the parameters of the dynamics.
 - [`PricingEngine`](@ref): the numerical method and its settings, for example the number of tree steps.
@@ -34,7 +35,7 @@ The package is based on the following software design patterns:
     Here, the engine and the model define the computational strategies, and `price` is the common function.
     The caller passes them to `price` to select the algorithm. The engine also holds the  simulation 
     settings of its algorithm, for example `steps` or `num_paths`. The [`BinomialScheme`](@ref) is a strategy
-    of the binomial engine: the scheme selects the moves of the tree.
+    of the binomial engine: the scheme selects the moves of the tree. The [`Payoff`](@ref) is a strategy of the option.
 - **Bridge**: the description of an object and the computation on the object are in two independent type hierarchies.
     Each hierarchy can change without a change to the other one. Here, the instrument types are the description, and the 
     engine types are the computation. Unlike the classic Bridge, the instrument does not hold a reference to the engine.
@@ -52,16 +53,18 @@ The package is based on the following software design patterns:
 - **Functor**: a callable object holds data and is also a function.
     Here, `greeks` makes the price a callable object of the shifts of the market data. Each Greek is a derivative of that object function.
 - **Holy trait**: a function returns a type that describes a property of an object, and dispatch on that type selects the method.
-    Here, `smoothness` tells `greeks` if the price of an engine has a second derivative with respect to the spot price.
-    If it has one, automatic differentiation gives gamma. If it does not, gamma is a central difference of delta.
+    Here, `smoothness` tells `greeks` if the price is smooth, has kinks or is rough.
+    For a smooth price, automatic differentiation gives each Greek. For a price with kinks, gamma is a central difference
+    of delta. For a rough price, each Greek is a finite difference of the price.
 
 The package also applies the dependency inversion principle to the market data, the models, and the schemes.
 The engines read them only through functions, and do not read their fields.
 For example, the engines read the market data through the accessors, such as [`spot`](@ref) and [`discount_rate`](@ref).
 If a new type implements those functions, the engines accept the new type.
-The instruments are different: the engines read the fields `k` and `t` of an option.
+The instruments are different: the engines read the fields `payoff` and `t` of an option.
 A new option type must have those fields, and must have [`payoff`](@ref) and [`isamerican`](@ref) methods.
-For theta, `greeks` also calls the constructor of the option type with the arguments `k`, `t` and `call`.
+`greeks` also calls the constructor of the option type with the arguments `payoff` and `t`.
+For a new payoff, the current option types are sufficient: define a subtype of [`Payoff`](@ref).
 
 """
 module FinancialDerivatives
@@ -72,6 +75,7 @@ include("sources.jl")
 
 @reexport using .Engines
 @reexport using .MarketData
+@reexport using .Payoffs
 @reexport using .Instruments
 @reexport using .Models
 

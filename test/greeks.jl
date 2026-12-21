@@ -16,6 +16,18 @@ fx_md = FXMarketData(; spot_price=100.0, domestic_rate=0.05, foreign_rate=0.025,
                      volatility=0.3)
 fxc = FXOption(90.0, 180 / 365, true)
 
+"Model of a forward price. Its growth does not depend on the discount rate."
+struct ForwardPrice <: LognormalModel end
+FinancialDerivatives.growth_rate(::ForwardPrice, md, t) = 0.0
+
+@testset "Derivative of the discount factor only" begin
+    # The growth and the variance do not depend on the rate. The derivative is `-t * price`.
+    value(r) = price(FiniteDifferenceEngine(), eu_put, ForwardPrice(),
+                     EquityMarketData(; spot_price=100.0, risk_free_rate=r,
+                                      dividend_yield=0.0, volatility=0.3))
+    @test ForwardDiff.derivative(value, 0.05) ≈ -180 / 365 * value(0.05) rtol = 1e-4
+end
+
 @testset "European options against QuantLib" begin
     # test/quantlib/european_reference.py gives the reference values, with QuantLib-Python 1.44.
     bs_put = (price=3.34557497274416, delta=-0.24105885606746155,
@@ -115,6 +127,19 @@ end
     @test fd.theta ≈ fd_put.theta rtol = 2e-3
     @test fd.rho ≈ fd_put.rho rtol = 1e-3
 
+    # The spot price is near the exercise boundary. Without the position of the boundary
+    # between two nodes, vega and rho have an error of more than 20 %.
+    qd_put = (price=22.513363305484354, delta=-0.9712807454659966, vega=4.165624917398247,
+              rho=-5.200581926416703)
+    near_md = EquityMarketData(; spot_price=100.0, risk_free_rate=0.05, dividend_yield=0.0,
+                               volatility=0.2)
+    near = greeks(FiniteDifferenceEngine(), AmericanOption(122.5, 1.0, false),
+                  BlackScholes(), near_md)
+    @test near.price ≈ qd_put.price rtol = 1e-4
+    @test near.delta ≈ qd_put.delta rtol = 1e-3
+    @test near.vega ≈ qd_put.vega rtol = 5e-3
+    @test near.rho ≈ qd_put.rho rtol = 5e-3
+
     # The tree of 2001 steps gives the reference of the simulation. Each tolerance is the bias
     # of the least-squares method and four standard deviations of the estimate, from 60 seeds.
     mc = greeks(MonteCarloEngine(; num_paths=40_000, num_steps=100, rng=Xoshiro(59)),
@@ -145,7 +170,7 @@ end
     # difference of the Greeks with little noise.
     put_result = greeks(engine, put, BlackScholes(), eu_md)
     @test put_result.price ≈ 1.3668070521900226 rtol = 0.019
-    k, t = call.k, call.t
+    k, t = call.payoff.k, call.t
     r, q, s = discount_rate(eu_md, t), dividend_yield(eu_md), spot(eu_md)
     df, m = exp(-r * t), mean(exp.((r - q) .* fixings))
     @test result.delta - put_result.delta ≈ df * m rtol = 0.001

@@ -77,12 +77,12 @@ end
 
 "Return the times, the moves and the discount factors of the steps of the tree."
 function build_tree((; steps, scheme)::BinomialEngine, option, model, md)
-    (; k, t) = option
+    (; t) = option
     s = spot(md)
     n = tree_steps(scheme, steps)
     times = equal_variance_times(md, t, n)
     w = log_variance(md, zero(t), t) / n
-    x = log(s / k) + log_growth(model, md, zero(t), t)
+    x = log(s / option.payoff.k) + log_growth(model, md, zero(t), t)
 
     moves = map(1:n) do j
         m = exp(log_growth(model, md, times[j], times[j + 1]))

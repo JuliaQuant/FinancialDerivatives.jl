@@ -10,6 +10,31 @@ EuropeanOption
 FXOption
 payoff
 isamerican
+FinancialDerivatives.Instruments.observation_times
+```
+
+### Payoffs
+
+```@docs
+Payoff
+VanillaPayoff
+CappedPayoff
+FloatingStrikePayoff
+CustomPayoff
+BinaryPayoff
+CashOrNothingPayoff
+AssetOrNothingPayoff
+```
+
+### Payoff interface
+
+```@docs
+iscall
+isput
+FinancialDerivatives.Payoffs.amount
+FinancialDerivatives.Payoffs.has_one_kink
+FinancialDerivatives.Payoffs.smoothed
+FinancialDerivatives.AnalyticModule.expected_payoff
 ```
 
 ### Day counts
