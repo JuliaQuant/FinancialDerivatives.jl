@@ -7,8 +7,9 @@ repository root:
     docker run --rm --network none -v "$PWD/test/quantlib:/scripts:ro" \
         financialderivatives-quantlib:1.44 /scripts/american_reference.py
 
-Each case has the same inputs as the case of the same name in the test. The tree gives the
-price, delta, gamma and theta. Vega and rho are central finite differences of the price.
+Each case has the same inputs as the case of the same name in the test. The tree or the
+finite-difference grid gives the price, delta, gamma and theta. Vega and rho are central finite
+differences of the price.
 """
 
 import QuantLib as ql
@@ -47,18 +48,19 @@ def central(quote, h, value):
     return (up - down) / (2 * h)
 
 
-def tree(call, scheme, steps):
+def american(call, engine):
     payoff = ql.PlainVanillaPayoff(ql.Option.Call if call else ql.Option.Put, STRIKE)
     o = ql.VanillaOption(payoff, ql.AmericanExercise(TODAY, TODAY + DAYS))
-    o.setPricingEngine(ql.BinomialVanillaEngine(equity, scheme, steps))
+    o.setPricingEngine(engine)
     return dict(price=o.NPV(), delta=o.delta(), gamma=o.gamma(),
                 vega=central(vol, 1e-4, o.NPV), theta=o.theta(),
                 rho=central(rate, 1e-4, o.NPV))
 
 
 CASES = {
-    "crr_put": lambda: tree(False, "crr", 1000),
-    "lr_put": lambda: tree(False, "lr", 2001),
+    "crr_put": lambda: american(False, ql.BinomialVanillaEngine(equity, "crr", 1000)),
+    "lr_put": lambda: american(False, ql.BinomialVanillaEngine(equity, "lr", 2001)),
+    "fd_put": lambda: american(False, ql.FdBlackScholesVanillaEngine(equity, 2000, 2000, 4)),
 }
 
 if __name__ == "__main__":

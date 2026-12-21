@@ -39,7 +39,13 @@ fxc = FXOption(90.0, 180 / 365, true)
     @test mc.theta ≈ bs_put.theta rtol = 0.021
     @test mc.rho ≈ bs_put.rho rtol = 0.02
 
-    # TODO(#87): add the Greeks of `FiniteDifferenceEngine` against `bs_put`.
+    fd = greeks(FiniteDifferenceEngine(), eu_put, BlackScholes(), eu_md)
+    @test fd.price ≈ bs_put.price rtol = 5e-4
+    @test fd.delta ≈ bs_put.delta rtol = 5e-4
+    @test fd.gamma ≈ bs_put.gamma rtol = 5e-4
+    @test fd.vega ≈ bs_put.vega rtol = 5e-4
+    @test fd.theta ≈ bs_put.theta rtol = 5e-4
+    @test fd.rho ≈ bs_put.rho rtol = 5e-4
 
     lr_call = (price=15.045679936878148, delta=0.7539332975207942,
                gamma=0.014775570925776502, vega=21.83408720418889,
@@ -97,8 +103,17 @@ end
     @test tree.theta ≈ crr_put.theta rtol = 1e-4
     @test tree.rho ≈ lr_put.rho rtol = 1e-4
 
-    # TODO(#87): add the Greeks of `FiniteDifferenceEngine` against the QuantLib engine
-    # FdBlackScholesVanillaEngine, with a new case in test/quantlib/american_reference.py.
+    fd_put = (price=3.4105903164898477, delta=-0.24722378262827216,
+              gamma=0.015317060772474935, vega=22.06447772411302,
+              theta=-5.741104355740362, rho=-11.73879312875492)
+    fd = greeks(FiniteDifferenceEngine(), am_put, BlackScholes(), eu_md)
+    @test fd.price ≈ fd_put.price rtol = 5e-4
+    @test fd.delta ≈ fd_put.delta rtol = 5e-4
+    @test fd.gamma ≈ fd_put.gamma rtol = 5e-4
+    @test fd.vega ≈ fd_put.vega rtol = 5e-4
+    # The theta of QuantLib is the change of the price over one day, not the derivative.
+    @test fd.theta ≈ fd_put.theta rtol = 2e-3
+    @test fd.rho ≈ fd_put.rho rtol = 1e-3
 
     # The tree of 2001 steps gives the reference of the simulation. Each tolerance is the bias
     # of the least-squares method and four standard deviations of the estimate, from 60 seeds.

@@ -16,10 +16,18 @@ fxp = FXOption(90.0, 180 / 365, false)
     monte_carlo = MonteCarloEngine(; num_paths=100_000, rng=Xoshiro(59))
     @test price(BinomialEngine(), eu_put, BlackScholes(), eu_md) ≈ exact atol = 0.01
     @test price(monte_carlo, eu_put, BlackScholes(), eu_md) ≈ exact atol = 0.1
-    # TODO(#87): add the price of `FiniteDifferenceEngine`.
+    @test price(FiniteDifferenceEngine(), eu_put, BlackScholes(), eu_md) ≈ exact atol = 1e-4
     # The type of the option does not select the asset class.
     @test price(BinomialEngine(), eu_put, GarmanKohlhagen(), fx_md) ≈
           price(AnalyticEngine(), fxp, GarmanKohlhagen(), fx_md) atol = 0.01
+
+    # The dividend yield is more than the rate, thus the early exercise of the call has value.
+    call = AmericanOption(100.0, 1.0, true)
+    high_dividend = EquityMarketData(; spot_price=100.0, risk_free_rate=0.03,
+                                     dividend_yield=0.08, volatility=0.3)
+    @test price(FiniteDifferenceEngine(), call, BlackScholes(), high_dividend) ≈
+          price(BinomialEngine(; scheme=LeisenReimer()), call, BlackScholes(),
+                high_dividend) atol = 0.002
 end
 
 @testset "Term structure" begin
@@ -46,6 +54,7 @@ end
     rate_md = EquityMarketData(; spot_price=100.0, risk_free_rate=rate, dividend_yield=0.0,
                                volatility=0.3)
     @test price(BinomialEngine(), american_put, BlackScholes(), rate_md) ≈ 13.84 atol = 0.01
+    @test price(FiniteDifferenceEngine(), american_put, BlackScholes(), rate_md) ≈ 13.84 atol = 0.01
     monte_carlo = MonteCarloEngine(; num_paths=100_000, num_steps=100, rng=Xoshiro(59))
     @test price(monte_carlo, american_put, BlackScholes(), curve_md) ≈
           price(BinomialEngine(), american_put, BlackScholes(), curve_md) atol = 0.2
@@ -54,6 +63,7 @@ end
 @testset "Invalid inputs" begin
     @test_throws ArgumentError BinomialEngine(; steps=0)
     @test_throws ArgumentError MonteCarloEngine(; num_steps=0)
+    @test_throws ArgumentError FiniteDifferenceEngine(; num_nodes=2)
     @test_throws ArgumentError AsianOption(90.0, 1.0, true, [0.5, 0.25])
     @test_throws ArgumentError EquityMarketData(; spot_price=100.0, risk_free_rate="5%",
                                                 dividend_yield=0.0, volatility=0.3)
@@ -64,6 +74,9 @@ end
                                volatility=0.01)
     @test_throws ArgumentError price(BinomialEngine(; steps=10), call, BlackScholes(),
                                      low_vol)
+    # With too few nodes for the rate, the values of the grid can oscillate.
+    @test_throws ArgumentError price(FiniteDifferenceEngine(; num_nodes=51), call,
+                                     BlackScholes(), low_vol)
 
     # The total variance of this volatility decreases.
     falling = EquityMarketData(; spot_price=100.0, risk_free_rate=0.05, dividend_yield=0.0,

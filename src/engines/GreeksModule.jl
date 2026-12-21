@@ -90,9 +90,6 @@ price. Automatic differentiation of delta gives gamma only for a smooth price.
 """
 smoothness(::PricingEngine) = PiecewiseLinear()
 smoothness(::AnalyticEngine) = Smooth()
-# TODO(#87): give `FiniteDifferenceEngine` a `greeks` method that reads delta, gamma and
-# theta from the grid, as the tree reads them from its nodes. Automatic differentiation
-# then gives only vega and rho.
 
 "Return gamma with the method for the smoothness of the price of the engine."
 spot_gamma(V::PriceFunction) = spot_gamma(smoothness(V.engine), V)
