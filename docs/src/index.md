@@ -8,18 +8,18 @@ FinancialDerivatives
 
 ## Architecture
 
-Select one type for each argument of [`price`](@ref) or [`simulate`](@ref). The explorer shows the method that multiple dispatch selects, the functions that the method calls, and the result. If the combination has no method, the explorer shows the function that is missing.
+The class diagram shows each type of the package in a box, in the frame of its module. A box lists the fields of the type and the functions that have a method for the type.
 
-- Each lane holds the types and the functions of one argument.
-- A dashed type does not work with the other selected types.
-- An underlined type is the abstract type in the signature of the selected method.
-- To see the methods of a function and the links to the source code, click the function.
+- A line with a hollow triangle goes from a subtype to its supertype.
+- A line with a filled diamond goes from a field to the type of the field.
+- An italic name is an abstract type. A dashed box is a type that the package does not export.
+- Point to a type to see its relatives. Click a type to see its docstring, its methods, the links to the source code, and the types that its functions also take.
 
 ```@example
 Main.architecture_explorer() # hide
 ```
 
-The documentation build runs each combination, thus the explorer always shows the current code.
+The documentation build reads the types and the methods from the package, thus the diagram always shows the current code.
 
 ## Contents
 

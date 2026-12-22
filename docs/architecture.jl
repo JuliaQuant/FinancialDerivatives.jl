@@ -1,286 +1,236 @@
-# Data of the architecture explorer in the documentation.
-# The loaded package supplies the types, the methods, the calls and the numbers, thus the
-# explorer always shows the current code. `src/assets/architecture.js` draws the data.
+# Data of the class explorer in the documentation.
+# The loaded package supplies the types, the fields and the methods, thus the explorer
+# always shows the current code. `src/assets/architecture.js` draws the data.
 
 using FinancialDerivatives
-using FinancialDerivatives: AnalyticModule, BinomialTreeModule, MonteCarloModule
-using InteractiveUtils: subtypes
 using JSON: JSON
-using Random: Xoshiro
 
 const PACKAGE = FinancialDerivatives
 
-# Code of one argument for each exported type. The explorer shows this code and runs it.
-const EXAMPLES = (;
-                  engine=[:(AnalyticEngine()),
-                          :(BinomialEngine(; steps=12)),
-                          :(MonteCarloEngine(; num_steps=30, rng=Xoshiro(1))),
-                          :(FiniteDifferenceEngine())],
-                  instrument=[:(EuropeanOption(100.0, 1.0, true)),
-                              :(AmericanOption(100.0, 1.0, false)),
-                              :(AsianOption(100.0, 1.0, true, (1:12) ./ 12)),
-                              :(FXOption(100.0, 1.0, true))],
-                  model=[:(BlackScholes()),
-                         :(GarmanKohlhagen()),
-                         :(HestonModel(; v=0.04, v̄=0.04, κ=2.0, σ=0.3, ρ=-0.7)),
-                         :(Vasicek(; k=1.0, θ=0.05, σ=0.02)),
-                         :(CoxIngersollRoss(; k=1.0, θ=0.05, σ=0.1)),
-                         :(BlackKarasinski(; k=1.0, θ=0.05, σ=0.3)),
-                         :(BrennanSchwartz(; k=1.0, θ=0.05, σ=0.3)),
-                         :(RendlemanBartter(; θ=0.05, σ=0.2))],
-                  market=[:(EquityMarketData(; spot_price=100.0, risk_free_rate=0.05,
-                                             dividend_yield=0.02, volatility=0.2)),
-                          :(FXMarketData(; spot_price=100.0, domestic_rate=0.05,
-                                         foreign_rate=0.02, volatility=0.2)),
-                          :(InterestRateMarketData(; short_rate=0.03))])
+"Rows of submodules in the diagram. `architecture.css` gives each submodule a color."
+const LAYOUT = [[:Engines, :Instruments, :Payoffs], [:GreeksModule, :Models, :MarketData]]
 
-const ROOTS = (; engine=PricingEngine, instrument=FinancialInstrument,
-               model=PACKAGE.Models.Model, market=PACKAGE.MarketData.AbstractMarketData)
-
-const HORIZON = 1.0
-const DRAWN_PATHS = 20
-
-function concrete_types(T)
-    return isabstracttype(T) ? mapreduce(concrete_types, vcat, subtypes(T); init=[]) : [T]
+"Return the values of the type `kind` that `mod` defines. A generated name starts with `#`."
+function definitions(mod, kind)
+    found = Any[]
+    for name in names(mod; all=true)
+        isdefined(mod, name) && !startswith(string(name), '#') || continue
+        value = getfield(mod, name)
+        value isa kind && parentmodule(value) === mod && nameof(value) === name &&
+            push!(found, value)
+    end
+    return found
 end
 
-# The name of a type without its modules, for example `EuropeanOption{<:VanillaPayoff}`.
-short(T) = T === Any ? "_" : "::" * replace(string(T), r"(\w+\.)+" => "")
+"Return `mod` and each module in `mod`, at each depth."
+function submodules(mod)
+    children = filter(child -> child !== mod, definitions(mod, Module))
+    return [mod; mapreduce(submodules, vcat, children; init=Module[])]
+end
 
-function in_package(mod)
+"Return true if `mod` is the package or a module in the package."
+function in_package(mod::Module)
     return mod === PACKAGE || (parentmodule(mod) !== mod && in_package(parentmodule(mod)))
 end
-in_package(T::Type) = T isa DataType && in_package(parentmodule(T))
 
-# Name of the function or of the callable object with the type `F`. A closure starts with `#`.
-function function_name(F)
-    F <: Function || return string(nameof(F))
-    return isdefined(F, :instance) ? string(nameof(F.instance)) : "#"
+"Return the name of the submodule of the package, at the first depth, that contains `T`."
+function namespace(T)
+    mod = parentmodule(T)
+    while parentmodule(mod) !== PACKAGE
+        mod = parentmodule(mod)
+    end
+    return nameof(mod)
 end
 
-# Slot of the call that owns the code of the function type `F`.
-function slot(F)
-    path = fullname(parentmodule(F))
-    :MarketData in path && return "market"
-    :Models in path && return "model"
-    (:Instruments in path || :Payoffs in path) && return "instrument"
-    return "engine"
+"Return the positions in `types`, from zero, of the types of the package that `T` contains."
+function package_types(T, types)
+    T isa TypeVar && return package_types(T.ub, types)
+    T isa UnionAll && return package_types(Base.unwrap_unionall(T), types)
+    T isa Union && return union(package_types(T.a, types), package_types(T.b, types))
+    T isa Core.TypeofVararg && return isdefined(T, :T) ? package_types(T.T, types) : Int[]
+    T isa DataType || return Int[]
+    position = findfirst(==(Base.typename(T).wrapper), types)
+    # A type parameter can also hold a type of the package, for example `Vector{Payoff}`.
+    inner = mapreduce(P -> package_types(P, types), union, T.parameters; init=Int[])
+    return position === nothing ? inner : union([position - 1], inner)
 end
 
-# Type of the operand `x` of a statement in the inferred code `code`.
-# The fields of the inferred code are internal to Julia, thus a new version can change them.
-function operand_type(x, code)
-    x isa Core.SSAValue && return operand_type_of(code.ssavaluetypes[x.id])
-    x isa Core.SlotNumber && return operand_type_of(code.slottypes[x.id])
-    x isa QuoteNode && return Core.Typeof(x.value)
-    x isa GlobalRef && isdefined(x.mod, x.name) &&
-        return Core.Typeof(getglobal(x.mod, x.name))
-    return x isa Union{Expr,GlobalRef} ? Any : Core.Typeof(x)
-end
-operand_type_of(T) = T isa Core.Const ? Core.Typeof(T.val) : Core.Compiler.widenconst(T)
+"Return the name of the type `T` without the names of its modules."
+short(T) = replace(string(T), r"(\w+\.)+" => "")
 
-function carries_package_type(T)
-    return T isa DataType && (in_package(T) || any(carries_package_type, T.parameters))
+"Return the label of the type `T` in a box. The bound of a type parameter replaces it."
+label(T) = T isa TypeVar ? (T.ub === Any ? string(T.name) : label(T.ub)) : short(T)
+
+"Return the parameters of the type `T` as text, for example `{S<:BinomialScheme}`."
+function parameters(T)
+    variables = TypeVar[]
+    while T isa UnionAll
+        push!(variables, T.var)
+        T = T.body
+    end
+    isempty(variables) && return ""
+    return "{" * join(map(short, variables), ", ") * "}"
+end
+
+"Return the docstring of the type `T`, or `nothing` if `T` has no docstring."
+function docstring(T)
+    mod = parentmodule(T)
+    entry = get(Docs.meta(mod), Docs.Binding(mod, nameof(T)), nothing)
+    entry === nothing && return nothing
+    return get(entry.docs, Union{}, first(values(entry.docs)))
 end
 
 """
-Add to `calls` each call between two functions of the package that `signature` makes.
+Return the paragraphs of the markdown `text`, without the code blocks and the headings.
 
-`signature` is the tuple type of a call, with the type of the function first. The function
-reads the inferred code of the call, and does not run the call. It also goes through the
-functions of other packages, because they can call a closure of this package.
-
-A call is a tuple: the type of the caller, the type of the function, and the method. If no
-method accepts the types, the method is `nothing`.
+Each item of a list is a paragraph.
 """
-function collect_calls!(calls, signature, caller=nothing, visited=Set())
-    F, arguments... = signature.parameters
-    named = in_package(F) && !startswith(function_name(F), "#")
-    method = try
-        which(signature)
-    catch
-        named && all(isconcretetype, arguments) && push!(calls, (caller, F, nothing))
-        return calls
-    end
-    # A function that gets no type of the package is a detail of its caller.
-    if named && any(T -> in_package(T) && !(T <: Function), signature.parameters)
-        push!(calls, (caller, F, method))
-        caller = F
-    end
-    (signature, caller) in visited && return calls
-    push!(visited, (signature, caller))
-    for (code, _) in Base.code_typed_by_type(signature; optimize=false),
-        statement in code.code
-        Meta.isexpr(statement, :(=)) && (statement = statement.args[2])
-        Meta.isexpr(statement, :call) || continue
-        types = Any[operand_type(x, code) for x in statement.args]
-        if types[1] === typeof(Core._apply_iterate)
-            all(T -> T <: Tuple, types[4:end]) || continue
-            types = foldl((all, T) -> append!(all, T.parameters), types[4:end];
-                          init=Any[types[3]])
+function paragraphs(text)
+    found, lines, fenced = String[], String[], false
+    for line in split(text, '\n')
+        fence = startswith(lstrip(line), "```")
+        fence && (fenced = !fenced)
+        prose = !fenced && !fence && !isempty(strip(line)) && !startswith(line, "    ") &&
+                !startswith(line, '#')
+        item = prose && occursin(r"^\s*([-*+]|\d+\.)\s", line)
+        if !isempty(lines) && (!prose || item)
+            push!(found, join(lines, ' '))
+            empty!(lines)
         end
-        types[1] isa DataType && !(types[1] <: Core.Builtin) || continue
-        any(carries_package_type, types) || continue
-        collect_calls!(calls, Tuple{types...}, caller, visited)
+        prose && push!(lines, strip(line))
     end
-    return calls
+    isempty(lines) || push!(found, join(lines, ' '))
+    return found
 end
 
-"""
-Return the data of a picture of the calculation, or `nothing` if there is no picture.
-
-The data comes from the functions that the engine calls, with the arguments of the call.
-"""
-picture(engine, option, model, md) = nothing
-
-# The second derivative of the call price in the strike is the discounted density of the
-# price at the expiry (Breeden and Litzenberger, 1978). It needs only `price`.
-function picture(engine::AnalyticEngine, option, model, md)
-    (; k, call) = option.payoff
-    call_price(k) = price(engine, EuropeanOption(k, option.t, true), model, md)
-    discount = discount_factor(md, 0.0, option.t)
-    prices = 40.0:2.0:200.0
-    density = [(call_price(x + 1) - 2call_price(x) + call_price(x - 1)) / discount
-               for x in prices]
-    return (; kind="density", x=prices, y=rounded(max.(density, 0)), strike=k, call,
-            caption="Density of the price at the expiry, from the second derivative of " *
-                    "price in the strike. The option pays in the bright region.")
-end
-
-function picture(engine::BinomialEngine, option, model, md)
-    tree = BinomialTreeModule.build_tree(engine, option, model, md)
-    levels = 0:length(tree.moves)
-    prices = [[BinomialTreeModule.node_price(tree, j, i) for i in 0:j] for j in levels]
-    values = [BinomialTreeModule.rollback(tree, option, j) for j in levels]
-    exercised = [isamerican(option) .&& v .> 0 .&& v .== payoff.(Ref(option), x)
-                 for (x, v) in zip(prices, values)]
-    note = isamerican(option) ? " A ring marks an early exercise." : ""
-    return (; kind="tree", x=rounded.(prices), y=rounded.(values), exercised,
-            strike=option.payoff.k,
-            caption="The tree of this call. The prices grow to the right, then the option " *
-                    "values roll back to the first node." * note)
-end
-
-function picture(engine::MonteCarloEngine, option, model, md)
-    times = simulated_times(engine, option)
-    paths = simulate(engine, model, md, times)[:, 1:DRAWN_PATHS]
-    pays = [exercise_value(option, path) > 0 for path in eachcol(paths)]
-    note = isamerican(option) ? "The bright paths are in the money at the expiry." :
-           "The bright paths pay at the expiry."
-    return (; kind="paths", t=rounded(times), paths=rounded.(eachcol(paths)), pays,
-            strike=option.payoff.k,
-            caption="The first $DRAWN_PATHS of the $(engine.num_paths) paths of this call. " *
-                    note)
-end
-
-function picture(engine::MonteCarloEngine, model, md)
-    paths = simulate(engine, model, md, HORIZON)
-    drawn = eachcol(paths)[1:DRAWN_PATHS]
-    return (; kind="paths", t=rounded(range(0, HORIZON; length=size(paths, 1))),
-            paths=rounded.(drawn), pays=trues(DRAWN_PATHS),
-            caption="The first $DRAWN_PATHS of the $(engine.num_paths) paths of this call.")
-end
-
-# Times at which the Monte Carlo `price` of each option simulates the paths.
-simulated_times(engine, option) = [0.0, option.t]
-function simulated_times(engine, option::AmericanOption)
-    return range(0, option.t; length=engine.num_steps + 1)
-end
-simulated_times(engine, option::AsianOption) = [0.0; option.fixings]
-
-exercise_value(option, path) = payoff(option, path[end])
-exercise_value(option::AsianOption, path) = payoff(option, path[2:end])
-
-rounded(x) = round.(x; sigdigits=4)
-
-"""
-Return the data of the call `f(arguments...)`, or `nothing` if `f` has no method for it.
-
-`functions`, `methods` and `pictures` collect the items of all the calls. The data holds the
-positions of the items in these lists, because many calls share an item.
-"""
-function run_call(f, codes, (; functions, methods, pictures))
-    arguments = map(eval, codes)
-    f === simulate && (arguments = (arguments..., HORIZON))
-    hasmethod(f, typeof.(arguments)) || return nothing
-
-    calls = collect_calls!([], Tuple{typeof(f),typeof.(arguments)...})
-    edges = unique((index!(functions, caller), index!(functions, F))
-                   for (caller, F, _) in calls if caller !== nothing && caller !== F)
-    used = unique(index!(methods, method) for (_, _, method) in calls if method !== nothing)
-    data = (; edges, used)
-    try
-        result = f(arguments...)
-        number = result isa Real ? round(result; digits=4) : join(size(result), " × ")
-        # The call changed the state of the random numbers, thus the picture needs new arguments.
-        drawing = index!(pictures, picture(map(eval, codes)...))
-        return (; data..., result=number, picture=drawing)
-    catch err
-        err isa MethodError || rethrow()
-        types = join(("::$(nameof(typeof(x)))" for x in err.args), ", ")
-        return (; data..., missing=index!(functions, typeof(err.f)),
-                error="$(err.f)($types)")
+"Return the names that the `@docs` blocks of the API page document."
+function documented_names()
+    found, inside = Set{String}(), false
+    for line in eachline(joinpath(@__DIR__, "src", "api.md"))
+        if startswith(line, "```")
+            inside = startswith(line, "```@docs")
+        elseif inside
+            push!(found, last(split(strip(line), '.')))
+        end
     end
+    return found
 end
 
-# Position of `x` in `list`, from zero as in JavaScript. A new `x` goes to the end.
-function index!(list, x)
-    position = findfirst(==(x), list)
-    return position === nothing ? length(push!(list, x)) - 1 : position - 1
+"Return the methods that the package defines, also on the functions of other modules."
+function package_methods(types)
+    # With a set of the functions, Julia compiles `hash` for each type of function. That
+    # takes minutes, thus the loop keeps the copies of a method and removes them at the end.
+    found = Method[]
+    modules = [Base.loaded_modules_array(); submodules(PACKAGE)]
+    for mod in modules, name in names(mod; all=true)
+        isdefined(mod, name) && !Base.isdeprecated(mod, name) || continue
+        startswith(string(name), '#') && continue
+        f = getfield(mod, name)
+        f isa Function && f !== Core.kwcall || continue
+        for m in methods(f)
+            in_package(m.module) && push!(found, m)
+        end
+    end
+    # A callable object of the package has no name, thus the loop does not find its methods.
+    world = Base.get_world_counter()
+    for T in types
+        matches = Base._methods_by_ftype(Tuple{T,Vararg{Any}}, -1, world)
+        for match in something(matches, [])
+            in_package(match.method.module) && push!(found, match.method)
+        end
+    end
+    return unique(found)
 end
 
-function type_data(code)
-    T = typeof(eval(code))
-    return (; name=nameof(T), group=nameof(supertype(T)), code=string(code))
+"Return the text of one argument of a method, for example `engine::AnalyticEngine`."
+function argument(name, T)
+    text = startswith(string(name), '#') ? "" : string(name)
+    T === Any || T isa TypeVar && T.ub === Any || (text *= "::" * label(T))
+    return isempty(text) ? "_" : text
 end
 
+"Return the source file of the package that contains `path`, relative to the package."
+source_file(path) = relpath(string(path), pkgdir(PACKAGE))
+
+"Return the data of the method `m` for the explorer."
+function method_data(m, types)
+    F, arguments... = Base.unwrap_unionall(m.sig).parameters
+    names = Base.method_argnames(m)
+    texts = [argument(name, T) for (name, T) in zip(names[2:end], arguments)]
+    refs = [package_types(T, types) for T in arguments]
+    if F <: Function
+        f = F.instance
+        owner = parentmodule(f)
+        name = in_package(owner) ? string(nameof(f)) : "$(nameof(owner)).$(nameof(f))"
+        public = !in_package(owner) || Base.isexported(PACKAGE, nameof(f))
+        return (; name, public, arguments=texts, refs, self=nothing,
+                file=source_file(m.file), line=m.line)
+    end
+    self = findfirst(==(Base.typename(F).wrapper), types)
+    name = "(" * argument(names[1], types[self]) * ")"
+    return (; name, public=Base.isexported(PACKAGE, nameof(types[self])),
+            arguments=texts, refs, self=self - 1, file=source_file(m.file), line=m.line)
+end
+
+"Return the data of the type `T` for the explorer."
+function type_data(T, types, order, documented)
+    body = Base.unwrap_unionall(T)
+    doc = docstring(T)
+    field_docs = doc === nothing ? Dict() : get(doc.data, :fields, Dict())
+    fields = isabstracttype(body) ? [] :
+             [(; name=string(name), type=label(F), exact=short(F),
+               refs=package_types(F, types), doc=get(field_docs, name, ""))
+              for (name, F) in zip(fieldnames(body), fieldtypes(body))]
+    parent = findfirst(==(Base.typename(supertype(body)).wrapper), types)
+    anchor = "$(parentmodule(T)).$(nameof(T))"
+    kind = isabstracttype(body) ? "abstract type" :
+           ismutabletype(body) ? "mutable struct" :
+           isprimitivetype(body) ? "primitive type" : "struct"
+    return (; name=nameof(T), namespace=findfirst(==(namespace(T)), order) - 1,
+            parameters=parameters(T), kind, public=Base.isexported(PACKAGE, nameof(T)),
+            module_name=string(parentmodule(T)),
+            supertype=parent === nothing ? nothing : parent - 1,
+            supertype_name=short(supertype(body)),
+            doc=doc === nothing ? [] : paragraphs(join(string.(doc.text))),
+            file=doc === nothing ? nothing : source_file(doc.data[:path]),
+            line=doc === nothing ? nothing : doc.data[:linenumber],
+            api=string(nameof(T)) in documented ? anchor : nothing, fields)
+end
+
+"Return the data of the class explorer: the types, the methods and the layout."
 function explorer_data()
-    for (root, codes) in zip(ROOTS, EXAMPLES), T in concrete_types(root)
-        Base.isexported(PACKAGE, nameof(T)) || continue
-        any(code -> eval(code) isa T, codes) ||
-            error("Add an example of `$T` to `EXAMPLES` in docs/architecture.jl")
+    types = mapreduce(mod -> definitions(mod, Union{DataType,UnionAll}), vcat,
+                      submodules(PACKAGE))
+    order = reduce(vcat, LAYOUT)
+    for name in unique(namespace.(types))
+        name in order ||
+            error("Add the submodule `$name` to `LAYOUT` in docs/architecture.jl, " *
+                  "and give it a color in docs/src/assets/architecture.css.")
     end
-
-    lists = (; functions=Any[typeof(price), typeof(simulate)], methods=Method[],
-             pictures=[])
-    verbs = (; price=(:engine, :instrument, :model, :market),
-             simulate=(:engine, :model, :market))
-    runs = map((; price, simulate), verbs) do f, slots
-        codes = [EXAMPLES[slot] for slot in slots]
-        keys = Iterators.product(eachindex.(codes)...)
-        results = (join(key .- 1, ",") => run_call(f, getindex.(codes, key), lists)
-                   for key in keys)
-        return Dict(key => result for (key, result) in results if result !== nothing)
+    for name in order
+        name in namespace.(types) ||
+            error("Remove the submodule `$name` from `LAYOUT` in docs/architecture.jl.")
     end
-
-    # The list of the methods of a function also shows the methods that the calls do not use.
-    (; functions, methods, pictures) = lists
-    function_data = map(functions) do F
-        all_methods = F <: Function ? Base.methods(F.instance) :
-                      filter(m -> m.name === nameof(F), methods)
-        indices = [index!(methods, m) for m in all_methods if in_package(m.module)]
-        return (; name=function_name(F), slot=slot(F), methods=indices)
-    end
-    method_data = map(methods) do m
-        file = relpath(string(m.file), pkgdir(PACKAGE))
-        types = map(short, Base.unwrap_unionall(m.sig).parameters[2:end])
-        return (; types, file, line=m.line)
-    end
+    documented = documented_names()
     commit = readchomp(`git -C $(pkgdir(PACKAGE)) rev-parse HEAD`)
     return (; source="https://github.com/JuliaQuant/FinancialDerivatives.jl/blob/$commit/",
-            types=map(codes -> type_data.(codes), EXAMPLES), verbs, runs,
-            functions=function_data, methods=method_data, pictures)
+            # The local build has no pretty URLs, as in `make.jl`.
+            api=get(ENV, "CI", "false") == "true" ? "api/" : "api.html",
+            namespaces=order,
+            layout=[[findfirst(==(name), order) - 1 for name in row] for row in LAYOUT],
+            types=[type_data(T, types, order, documented) for T in types],
+            methods=[method_data(m, types) for m in package_methods(types)])
 end
 
 """
-Return the architecture explorer as an HTML element with its data.
+Return the class explorer as an HTML element with its data.
 """
 function architecture_explorer()
     data = replace(JSON.json(explorer_data()), "</" => "<\\/")
     return HTML("""
                 <div class="arch">
                 <script type="application/json">$data</script>
-                <noscript>The architecture explorer needs JavaScript.</noscript>
+                <noscript>The class explorer needs JavaScript.</noscript>
                 </div>
                 """)
 end
