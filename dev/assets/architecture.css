@@ -1,0 +1,344 @@
+/* The explorer is dark on each theme, as is the hero picture of the same page. */
+.arch {
+  --surface: #0b1018;
+  --raised: #121a26;
+  --raised-2: #1a2331;
+  --line: #263041;
+  --ink: #edf2f8;
+  --muted: #94a1b3;
+  --faint: #5d6b80;
+  --link: #7fb4ff;
+  --mono: "JuliaMono", "SFMono-Regular", Menlo, Consolas, monospace;
+  --ns: #8a96a8;
+  position: relative;
+  margin: 1rem 0 2rem;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+/* Each pair of neighbours in the grid of `LAYOUT` stays different with each type of colour
+   blindness on this surface. A neighbour is a module to the left, right, top or bottom. */
+.arch [data-ns="Engines"] { --ns: #338ced; }
+.arch [data-ns="Instruments"] { --ns: #e24d8b; }
+.arch [data-ns="Payoffs"] { --ns: #0aac23; }
+.arch [data-ns="GreeksModule"] { --ns: #00a888; }
+.arch [data-ns="Models"] { --ns: #d28e05; }
+.arch [data-ns="MarketData"] { --ns: #9887ef; }
+
+.arch button {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.arch button:hover { border-color: var(--muted); }
+.arch :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.arch strong, .arch b { color: inherit; }
+
+/* ---- Toolbar and legend ---- */
+
+.arch-bar, .arch-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.arch-legend { margin: 8px 0 10px; }
+.arch .arch-search {
+  width: 180px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--raised);
+  color: var(--ink);
+  font: 12.5px var(--mono);
+}
+.arch .arch-search::placeholder { color: var(--faint); }
+.arch-segments { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.arch .arch-segments button { border: 0; border-radius: 0; color: var(--muted); }
+.arch .arch-segments button + button { border-left: 1px solid var(--line); }
+.arch .arch-segments button[aria-pressed="true"] { background: var(--raised-2); color: var(--ink); }
+.arch .arch-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.arch .arch-toggle::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--muted);
+  border-radius: 3px;
+}
+.arch .arch-toggle[aria-pressed="true"] { color: var(--ink); }
+.arch .arch-toggle[aria-pressed="true"]::before { border-color: var(--ink); background: var(--ink); }
+.arch .arch-chip { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; font: 12px var(--mono); }
+.arch .arch-chip small { color: var(--muted); font-size: 11px; }
+.arch .arch-chip .swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--ns); }
+.arch .arch-chip[aria-pressed="true"] { border-color: color-mix(in srgb, var(--ns) 60%, transparent); }
+.arch .arch-chip[aria-pressed="false"] { color: var(--faint); }
+.arch .arch-chip[aria-pressed="false"] .swatch { background: none; outline: 1.5px solid var(--faint); outline-offset: -1.5px; }
+.arch-help { margin: 8px 2px 0; color: var(--muted); font-size: 12px; }
+
+/* ---- Stage ---- */
+
+.arch-stage {
+  container: arch / inline-size;
+  position: relative;
+  height: 680px;
+  min-height: 380px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  resize: vertical;
+}
+.arch-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
+.arch-canvas.is-dragging { cursor: grabbing; }
+.arch-canvas .dot { fill: #1b2433; }
+.arch-canvas text { font-family: var(--mono); }
+
+/* ---- Module frames ---- */
+
+.arch .frame rect {
+  fill: color-mix(in srgb, var(--ns) 5%, transparent);
+  stroke: color-mix(in srgb, var(--ns) 32%, transparent);
+  stroke-width: 1.2;
+}
+.arch .frame.is-hot rect { stroke: color-mix(in srgb, var(--ns) 70%, transparent); }
+.arch .frame .swatch { fill: var(--ns); }
+.arch .frame-title { fill: var(--ink); font: 600 15px system-ui, sans-serif; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
+.arch .frame-count { fill: var(--muted); font-weight: 400; font-size: 12px; }
+
+/* ---- Type boxes ---- */
+
+.arch .node { cursor: pointer; transition: opacity 0.2s; outline: none; }
+.arch .node .fill { fill: var(--raised); }
+.arch .node .head { fill: color-mix(in srgb, var(--ns) 26%, var(--raised)); }
+.arch .node.is-abstract .head { fill: color-mix(in srgb, var(--ns) 11%, var(--raised)); }
+.arch .node .outline { fill: none; stroke: color-mix(in srgb, var(--ns) 70%, transparent); stroke-width: 1.2; }
+.arch .node.is-internal .outline { stroke-dasharray: 5 4; }
+.arch .node .rule { stroke: color-mix(in srgb, var(--ns) 30%, var(--line)); }
+.arch .node .title { fill: var(--ink); font-size: 13px; font-weight: 700; text-anchor: middle; }
+.arch .node.is-abstract .title { font-style: italic; }
+.arch .node .parameters { fill: var(--muted); font-size: 11.5px; font-weight: 400; font-style: normal; text-anchor: middle; }
+.arch .node .stereotype { fill: color-mix(in srgb, var(--ns) 60%, var(--ink)); font-size: 10.5px; text-anchor: middle; }
+.arch .node .member { fill: var(--ink); font-size: 11.5px; }
+.arch .node .punctuation, .arch .node .visibility { fill: var(--faint); }
+.arch .node .type { fill: var(--muted); }
+.arch .node .type.is-ref { fill: var(--ink); font-weight: 700; }
+.arch .node .more { fill: var(--muted); font-size: 11px; font-style: italic; }
+
+.arch .node:hover .outline, .arch .node.is-focus .outline { stroke: var(--ns); stroke-width: 2; }
+.arch .node.is-focus { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--ns) 55%, transparent)); }
+.arch .node.is-selected .outline, .arch .node:focus-visible .outline { stroke: var(--ink); stroke-width: 2.2; stroke-dasharray: none; }
+.arch .has-focus .node:not(.is-hot) { opacity: 0.16; }
+.arch .has-query .node:not(.is-match) { opacity: 0.22; }
+.arch .has-query .node.is-match .outline { stroke: var(--ink); stroke-width: 2; }
+
+/* ---- Lines ---- */
+
+.arch .edge { fill: none; stroke: #4a5870; stroke-width: 1.4; stroke-linejoin: round; }
+.arch .triangle { fill: var(--surface); stroke: #7d8ba1; stroke-width: 1.4; stroke-linejoin: round; }
+.arch .edge.is-hot, .arch .triangle.is-hot { stroke: #d5deea; stroke-width: 2; }
+.arch .has-focus .edge:not(.is-hot), .arch .has-focus .triangle:not(.is-hot) { opacity: 0.12; }
+.arch .has-query :is(.edge, .triangle, .link) { opacity: 0.15; }
+
+.arch .link .wire { fill: none; stroke: color-mix(in srgb, var(--ns) 70%, transparent); stroke-width: 1.4; }
+.arch .link .diamond { fill: var(--ns); stroke: var(--surface); stroke-width: 1; }
+.arch .link .end { fill: var(--surface); stroke: color-mix(in srgb, var(--ns) 70%, transparent); stroke-width: 1.4; }
+.arch .link-label {
+  fill: var(--ink);
+  font-size: 11px;
+  opacity: 0;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 4px;
+  transition: opacity 0.2s;
+}
+.arch .link.is-hot .wire { stroke: var(--ns); stroke-width: 2.2; }
+.arch .link.is-hot .link-label { opacity: 1; }
+.arch .has-focus .link:not(.is-hot) { opacity: 0.08; }
+.arch .no-composition .layer-links { display: none; }
+
+/* A line from the selected type to a type that a function of both takes. */
+.arch .call {
+  fill: none;
+  stroke: #e8eef7;
+  stroke-opacity: 0.75;
+  stroke-width: 1.6;
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+  animation: arch-flow 0.9s linear infinite;
+}
+@keyframes arch-flow { to { stroke-dashoffset: -16; } }
+.arch .call-label rect { fill: var(--raised-2); stroke: #3a475c; }
+.arch .call-label text { fill: var(--ink); font-size: 10.5px; }
+
+/* ---- Overview map ---- */
+
+.arch-controls { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 4px; }
+.arch .arch-controls button { min-width: 30px; padding: 3px 9px; background: rgba(18, 26, 38, 0.92); }
+.arch-mini {
+  position: absolute;
+  left: 10px;
+  bottom: 46px;
+  background: rgba(11, 16, 24, 0.88);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: crosshair;
+  transition: opacity 0.2s;
+}
+.arch-mini.is-idle { opacity: 0; pointer-events: none; }
+.arch .mini-frame { fill: color-mix(in srgb, var(--ns) 12%, transparent); stroke: color-mix(in srgb, var(--ns) 40%, transparent); stroke-width: 0.8; }
+.arch .mini-box { fill: color-mix(in srgb, var(--ns) 70%, transparent); }
+.arch .mini-window { fill: rgba(237, 242, 248, 0.07); stroke: var(--ink); stroke-width: 1; }
+
+/* ---- Details panel ---- */
+
+.arch-panel {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  width: min(360px, 48%);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--ns);
+  border-radius: 12px;
+  background: rgba(18, 26, 38, 0.97);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  transform: translateX(calc(100% + 24px));
+  visibility: hidden;
+  transition: transform 0.3s ease, visibility 0.3s;
+}
+.arch-panel.is-open { transform: none; visibility: visible; }
+.arch-scroll { width: 100%; padding: 14px 16px 18px; overflow-y: auto; }
+.arch .arch-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+.arch-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-right: 32px; color: var(--muted); font-size: 11.5px; }
+.arch-pill {
+  padding: 1px 9px;
+  border: 1px solid color-mix(in srgb, var(--ns) 60%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ns) 22%, transparent);
+  color: var(--ink);
+  font-family: var(--mono);
+}
+.arch .arch-panel h3 { margin: 10px 0 2px; color: var(--ink); font: 700 18px/1.3 var(--mono); overflow-wrap: anywhere; }
+.arch .arch-panel h3 .parameters { color: var(--muted); font-size: 13px; font-weight: 400; }
+.arch .arch-panel h4 {
+  margin: 18px 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font: 600 11px system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.arch .arch-panel p { margin: 0 0 8px; }
+.arch .arch-module { color: var(--muted); font: 11.5px var(--mono); }
+.arch .arch-doc { color: #cfd8e4; line-height: 1.5; }
+.arch .arch-item { position: relative; padding-left: 14px; }
+.arch .arch-item::before { content: "•"; position: absolute; left: 2px; color: var(--muted); }
+.arch .arch-panel a, .arch .arch-tip a { color: var(--link); }
+.arch .arch-links a { margin-right: 14px; }
+.arch .arch-panel code, .arch .arch-tip code {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: 0.92em var(--mono);
+}
+.arch .arch-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--ns) 50%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ns) 12%, transparent);
+  font: 11.5px/1.6 var(--mono);
+  vertical-align: baseline;
+}
+.arch .arch-type:hover { border-color: var(--ns); background: color-mix(in srgb, var(--ns) 25%, transparent); }
+.arch .arch-type .swatch { width: 7px; height: 7px; border-radius: 2px; background: var(--ns); }
+.arch-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--faint); }
+.arch-crumbs strong { color: var(--ink); font: 700 12px var(--mono); }
+.arch-list { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 8px; }
+.arch-list > span { margin-right: 4px; color: var(--muted); font-size: 11.5px; }
+.arch .arch-fields { margin: 0; }
+.arch .arch-fields dt { margin-top: 8px; font-size: 12px; }
+.arch .arch-fields dd { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.arch .arch-partners { margin: 0; padding: 0; list-style: none; }
+.arch .arch-partners li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0 0 5px; }
+.arch .arch-partners small { color: var(--muted); font: 11px var(--mono); }
+.arch-group { padding: 3px 0; border-bottom: 1px dashed var(--line); }
+.arch .arch-signature { display: block; padding: 3px 6px; border-radius: 6px; color: #c4cfdd; text-decoration: none; }
+.arch .arch-signature:hover { background: var(--raised-2); color: var(--ink); }
+.arch .arch-signature code { white-space: normal; overflow-wrap: anywhere; }
+.arch .arch-signature b { color: var(--ink); }
+.arch .arch-inherited summary { margin-top: 12px; color: var(--muted); font-size: 12px; cursor: pointer; }
+
+/* ---- Tooltip and notes ---- */
+
+.arch-tip {
+  position: absolute;
+  z-index: 3;
+  max-width: 320px;
+  padding: 8px 10px;
+  border: 1px solid #354157;
+  border-radius: 8px;
+  background: var(--raised-2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+.arch-tip[hidden] { display: none; }
+.arch-tip strong { font-family: var(--mono); }
+.arch-tip strong span { color: var(--muted); font-weight: 400; }
+.arch-tip small { display: block; color: var(--muted); }
+.arch .arch-tip p { margin: 4px 0 0; color: #cfd8e4; }
+.arch-note {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  padding: 6px 14px;
+  border: 1px solid #354157;
+  border-radius: 999px;
+  background: rgba(26, 35, 49, 0.96);
+  font-size: 12px;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+.arch-note.is-on { opacity: 1; }
+
+/* ---- Full screen and narrow screens ---- */
+
+.arch:fullscreen { display: flex; flex-direction: column; margin: 0; border-radius: 0; }
+.arch:fullscreen .arch-stage { flex: 1; height: auto; resize: none; }
+
+@container arch (max-width: 760px) {
+  .arch-panel {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    height: 55%;
+    transform: translateY(calc(100% + 24px));
+  }
+  .arch-mini { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arch .call { animation: none; }
+  .arch-panel { transition: none; }
+}
