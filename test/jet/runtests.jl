@@ -29,6 +29,16 @@ heston = HestonModel(; v=0.09, v̄=0.09, κ=2.0, σ=0.3, ρ=-0.7)
     @test_call target_modules=ours price(BinomialEngine(), am_put, BlackScholes(), md)
     @test_opt target_modules=ours price(BinomialEngine(), am_put, BlackScholes(), md)
 
+    @test_call target_modules=ours price(FiniteDifferenceEngine(), eu_call, BlackScholes(),
+                                         md)
+    @test_opt target_modules=ours price(FiniteDifferenceEngine(), eu_call, BlackScholes(),
+                                        md)
+
+    @test_call target_modules=ours price(FiniteDifferenceEngine(), am_put, BlackScholes(),
+                                         md)
+    @test_opt target_modules=ours price(FiniteDifferenceEngine(), am_put, BlackScholes(),
+                                        md)
+
     @test_call target_modules=ours price(MonteCarloEngine(), eu_call, BlackScholes(), md)
     @test_opt target_modules=ours price(MonteCarloEngine(), eu_call, BlackScholes(), md)
 

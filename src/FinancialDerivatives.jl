@@ -14,7 +14,7 @@ The package has the following object:
     price(engine, instrument, model, market_data)
 
 Multiple dispatch selects the method from the types of the four arguments.
-The closed-form formula, the binomial tree and the Monte Carlo simulation of the lognormal models are generic methods.
+The closed-form formula, the binomial tree, the finite-difference grid and the Monte Carlo simulation of the lognormal models are generic methods.
 A generic method accepts each model that implements the functions that the method calls.
 A closed-form formula of one model, for example the Heston model, has one method for its combination of types.
 
@@ -40,7 +40,8 @@ The package is based on the following software design patterns:
     Each hierarchy can change without a change to the other one. Here, the instrument types are the description, and the 
     engine types are the computation. Unlike the classic Bridge, the instrument does not hold a reference to the engine.
 - **Template method**: one generic method holds the steps of an algorithm, and each type supplies only the steps that are different.
-    Here, the closed-form method, the tree method and the Monte Carlo method of the lognormal models are generic.
+    Here, the closed-form method, the tree method, the finite-difference method and the Monte Carlo method of the
+    lognormal models are generic.
     The instrument supplies [`payoff`](@ref), the model supplies [`growth_rate`](@ref), and the scheme supplies the moves of the tree.
     [`simulate`](@ref) is also generic: a short-rate model supplies [`drift`](@ref) and [`diffusion`](@ref).
     Unlike the classic Template method, the types supply the steps through multiple dispatch, not through inheritance.

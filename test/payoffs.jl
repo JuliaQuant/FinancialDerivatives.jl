@@ -68,6 +68,8 @@ end
     monte_carlo = MonteCarloEngine(; num_paths=20_000, num_steps=400, rng=Xoshiro(59))
     @test price(monte_carlo, american, BlackScholes(), md) ≈
           price(tree, american, BlackScholes(), md) rtol = 0.04
+    @test price(FiniteDifferenceEngine(), american, BlackScholes(), md) ≈
+          price(tree, american, BlackScholes(), md) rtol = 1e-3
 end
 
 @testset "Custom payoff" begin
@@ -82,6 +84,10 @@ end
     @test result.vega ≈ exact.vega rtol = 1e-9
     @test result.theta ≈ exact.theta rtol = 1e-9
     @test result.rho ≈ exact.rho rtol = 1e-9
+
+    grid = greeks(FiniteDifferenceEngine(), EuropeanOption(custom, t), BlackScholes(), md)
+    @test grid.price ≈ exact.price rtol = 1e-3
+    @test grid.vega ≈ exact.vega rtol = 0.01
 
     # The first fixing is one day after the start, thus theta cannot use a time step.
     fixings = [1; 30:30:180] ./ 365

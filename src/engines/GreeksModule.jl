@@ -182,10 +182,6 @@ function rough_theta(V::PriceFunction{<:PricingEngine,<:AsianOption}, delta)
            diffusion
 end
 
-# TODO(#87): give `FiniteDifferenceEngine` a `greeks` method that reads delta, gamma and
-# theta from the grid, as the tree reads them from its nodes. Automatic differentiation
-# then gives only vega and rho.
-
 "Return gamma with the method for the smoothness of the price."
 spot_gamma(V::PriceFunction) = spot_gamma(smoothness(V), V)
 

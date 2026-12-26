@@ -134,8 +134,23 @@ function MonteCarloEngine(num_paths, num_steps, rng::R) where {R}
     return MonteCarloEngine{R}(num_paths, num_steps, rng)
 end
 
-"Pricing engine based on finite-difference PDE methods."
-struct FiniteDifferenceEngine <: PricingEngine end
+"""
+Pricing engine based on finite-difference PDE methods.
+"""
+Base.@kwdef struct FiniteDifferenceEngine <: PricingEngine
+    "Number of time steps"
+    num_steps::Int = 200
+    "Number of nodes for the spot price"
+    num_nodes::Int = 401
+
+    function FiniteDifferenceEngine(num_steps, num_nodes)
+        num_steps > 0 ||
+            throw(ArgumentError("`num_steps` must be positive, got $num_steps"))
+        num_nodes > 2 ||
+            throw(ArgumentError("`num_nodes` must be 3 or more, got $num_nodes"))
+        return new(num_steps, num_nodes)
+    end
+end
 
 """
     price(engine, instrument, model, market_data) -> Real
@@ -147,12 +162,20 @@ inversion). The model modules and the engine modules depend on this declaration 
 the methods.
 
 Multiple dispatch selects the method from the types of the four arguments.
-The [`AnalyticEngine`](@ref), the [`BinomialEngine`](@ref) and the [`MonteCarloEngine`](@ref)
-each have one generic method for the subtypes of
-[`LognormalModel`](@ref FinancialDerivatives.Models.LognormalModel).
-A closed-form formula of one model has one method for its combination of types.
-The [`MonteCarloEngine`](@ref) also has a method for the path-dependent
-[`AsianOption`](@ref FinancialDerivatives.Instruments.AsianOption).
+Each of these engines has one generic method for the subtypes of
+[`LognormalModel`](@ref FinancialDerivatives.Models.LognormalModel):
+
+- [`AnalyticEngine`](@ref)
+- [`BinomialEngine`](@ref)
+- [`FiniteDifferenceEngine`](@ref)
+- [`MonteCarloEngine`](@ref)
+
+There are also methods for special combinations:
+
+- A closed-form formula of one model has one method for its combination of types.
+- The [`MonteCarloEngine`](@ref) has a method for the path-dependent
+  [`AsianOption`](@ref FinancialDerivatives.Instruments.AsianOption).
+
 If a combination has no method, `price` throws a `MethodError`.
 """
 function price end

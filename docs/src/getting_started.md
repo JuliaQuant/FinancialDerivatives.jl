@@ -89,7 +89,8 @@ function gets one price, or the mean of the fixings for an `AsianOption`. It doe
 the full path.
 
 To add a payoff with a name and its own fields, define a subtype of `Payoff`. The analytic
-engine, the binomial tree and the Monte Carlo engine then accept it:
+engine, the binomial tree, the finite-difference grid and the Monte Carlo engine then accept
+it:
 
 ```julia
 julia> struct Straddle <: Payoff

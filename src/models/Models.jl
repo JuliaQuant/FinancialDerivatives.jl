@@ -60,7 +60,8 @@ interval.
 
 The
 [`AnalyticEngine`](@ref FinancialDerivatives.Engines.AnalyticEngine), the
-[`BinomialEngine`](@ref FinancialDerivatives.Engines.BinomialEngine) and the
+[`BinomialEngine`](@ref FinancialDerivatives.Engines.BinomialEngine), the
+[`FiniteDifferenceEngine`](@ref FinancialDerivatives.Engines.FiniteDifferenceEngine) and the
 [`MonteCarloEngine`](@ref FinancialDerivatives.Engines.MonteCarloEngine) accept each subtype.
 
 To add a model, define a subtype and a [`growth_rate`](@ref) method for that subtype.

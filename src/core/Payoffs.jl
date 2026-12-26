@@ -15,8 +15,9 @@ returns `10.0`. The option object uses the payoff to compute the price. For exam
 For a payoff from a function, use [`CustomPayoff`](@ref).
 
 To add a payoff, define a subtype with the field `k` and a method `(p::MyPayoff)(x)`. If the
-payoff has a jump, define a subtype of [`BinaryPayoff`](@ref) instead. The binomial tree and
-the least-squares Monte Carlo method read `k`, thus `k` must be a price of the underlying.
+payoff has a jump, define a subtype of [`BinaryPayoff`](@ref) instead. The binomial tree, the
+finite-difference grid and the least-squares Monte Carlo method read `k`, thus `k` must be a
+price of the underlying.
 These functions also use the payoff:
 
 - [`expected_payoff`](@ref FinancialDerivatives.AnalyticModule.expected_payoff): the

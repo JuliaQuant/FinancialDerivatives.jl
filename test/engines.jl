@@ -16,10 +16,39 @@ fxp = FXOption(90.0, 180 / 365, false)
     monte_carlo = MonteCarloEngine(; num_paths=100_000, rng=Xoshiro(59))
     @test price(BinomialEngine(), eu_put, BlackScholes(), eu_md) ≈ exact atol = 0.01
     @test price(monte_carlo, eu_put, BlackScholes(), eu_md) ≈ exact atol = 0.1
-    # TODO(#87): add the price of `FiniteDifferenceEngine`.
+    @test price(FiniteDifferenceEngine(), eu_put, BlackScholes(), eu_md) ≈ exact atol = 1e-4
     # The type of the option does not select the asset class.
     @test price(BinomialEngine(), eu_put, GarmanKohlhagen(), fx_md) ≈
           price(AnalyticEngine(), fxp, GarmanKohlhagen(), fx_md) atol = 0.01
+
+    # The dividend yield is more than the rate, thus the early exercise of the call has value.
+    call = AmericanOption(100.0, 1.0, true)
+    high_dividend = EquityMarketData(; spot_price=100.0, risk_free_rate=0.03,
+                                     dividend_yield=0.08, volatility=0.3)
+    @test price(FiniteDifferenceEngine(), call, BlackScholes(), high_dividend) ≈
+          price(BinomialEngine(; scheme=LeisenReimer()), call, BlackScholes(),
+                high_dividend) atol = 0.002
+end
+
+@testset "Extreme inputs of the finite-difference grid" begin
+    # The growth is ten standard deviations of the logarithm of the price.
+    call = EuropeanOption(100.0, 1.0, true)
+    low_vol = EquityMarketData(; spot_price=100.0, risk_free_rate=0.1, dividend_yield=0.0,
+                               volatility=0.01)
+    @test price(FiniteDifferenceEngine(; num_nodes=51), call, BlackScholes(), low_vol) ≈
+          price(AnalyticEngine(), call, BlackScholes(), low_vol) rtol = 1e-5
+
+    # With a high variance, the step between two nodes is large.
+    long_call = EuropeanOption(100.0, 5.0, true)
+    high_vol = EquityMarketData(; spot_price=100.0, risk_free_rate=0.03, dividend_yield=0.0,
+                                volatility=2.0)
+    @test price(FiniteDifferenceEngine(), long_call, BlackScholes(), high_vol) ≈
+          price(AnalyticEngine(), long_call, BlackScholes(), high_vol) rtol = 2e-4
+
+    # A call with a strike of zero is the underlying without its dividends.
+    zero_strike = EuropeanOption(0.0, 180 / 365, true)
+    @test price(FiniteDifferenceEngine(), zero_strike, BlackScholes(), eu_md) ≈
+          100exp(-0.01 * 180 / 365) rtol = 1e-6
 end
 
 @testset "Term structure" begin
@@ -46,6 +75,7 @@ end
     rate_md = EquityMarketData(; spot_price=100.0, risk_free_rate=rate, dividend_yield=0.0,
                                volatility=0.3)
     @test price(BinomialEngine(), american_put, BlackScholes(), rate_md) ≈ 13.84 atol = 0.01
+    @test price(FiniteDifferenceEngine(), american_put, BlackScholes(), rate_md) ≈ 13.84 atol = 0.01
     monte_carlo = MonteCarloEngine(; num_paths=100_000, num_steps=100, rng=Xoshiro(59))
     @test price(monte_carlo, american_put, BlackScholes(), curve_md) ≈
           price(BinomialEngine(), american_put, BlackScholes(), curve_md) atol = 0.2
@@ -54,6 +84,7 @@ end
 @testset "Invalid inputs" begin
     @test_throws ArgumentError BinomialEngine(; steps=0)
     @test_throws ArgumentError MonteCarloEngine(; num_steps=0)
+    @test_throws ArgumentError FiniteDifferenceEngine(; num_nodes=2)
     @test_throws ArgumentError AsianOption(90.0, 1.0, true, [0.5, 0.25])
     @test_throws ArgumentError EquityMarketData(; spot_price=100.0, risk_free_rate="5%",
                                                 dividend_yield=0.0, volatility=0.3)
